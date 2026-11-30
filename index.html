@@ -2587,6 +2587,17 @@ body.tema-cristal #cfrep-contenido button.bg-surface-container-high, body.tema-c
 .cgn-sm .cgn-tx { font-size: 14px; }
 .cgn-sm .cgn-et { margin-bottom: 5px; }
 </style>
+<style>
+/* ---- Comprobantes e historial (2026-11-30) ---- */
+#side-historial { display: none !important; }
+.hist-dd { position: relative; padding-right: 8px; }
+.hist-sel { appearance: none; -webkit-appearance: none; background: transparent; border: 0; outline: 0; font: inherit; font-weight: 700; color: inherit; cursor: pointer; max-width: 230px; padding: 4px 2px; }
+.hist-dd:focus-within { box-shadow: 0 0 0 2px #094cb2; }
+.hist-chev { color: #6b7285; pointer-events: none; }
+.hist-dd.act { background: #eef3ff; }
+.hist-limpiar { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 12px; font-size: 13px; font-weight: 700; color: #ba1a1a; background: transparent; cursor: pointer; }
+.hist-limpiar:hover { background: rgba(186,26,26,.08); }
+</style>
 </head>
 <body class="bg-background font-body text-on-surface">
 <script>(function(){
@@ -2734,7 +2745,7 @@ body.tema-cristal #cfrep-contenido button.bg-surface-container-high, body.tema-c
             <span class="admin-nav-label text-sm font-label">Gastos</span>
           </a>
           <a onclick="showSub('historial')" id="side-historial" data-label="Historial de gastos" data-orden-sidebar="historial" class="cursor-pointer flex items-center px-4 py-2 rounded-xl transition-all duration-300"><span class="material-symbols-outlined mr-2.5 text-[18px]">history</span><span class="admin-nav-label text-sm font-label">Historial de gastos</span></a>
-          <a onclick="showSub('comprobantes')" id="side-comprobantes" data-label="Almacén de comprobantes" data-orden-sidebar="comprobantes" class="cursor-pointer flex items-center px-4 py-2 rounded-xl transition-all duration-300"><span class="material-symbols-outlined mr-2.5 text-[18px]">receipt</span><span class="admin-nav-label text-sm font-label">Almacén de comprobantes</span></a>
+          <a onclick="showSub('comprobantes')" id="side-comprobantes" data-label="Comprobantes e historial" data-orden-sidebar="comprobantes" class="cursor-pointer flex items-center px-4 py-2 rounded-xl transition-all duration-300"><span class="material-symbols-outlined mr-2.5 text-[18px]">receipt</span><span class="admin-nav-label text-sm font-label">Comprobantes e historial</span></a>
         </div>
       </div>
 
@@ -5083,6 +5094,13 @@ body.tema-cristal #cfrep-contenido button.bg-surface-container-high, body.tema-c
 
         <!-- SUBVIEW: HISTORIAL (gastos) -->
         <div id="sub-historial" class="sub">
+          <div class="cxpa-tabs flex items-center gap-3 mb-5 flex-wrap">
+            <span class="text-[11px] font-label uppercase tracking-widest text-on-surface-variant/75 font-bold">Comprobantes e historial</span>
+            <div class="flex gap-1 bg-surface-container-high rounded-full p-1" role="tablist">
+              <button type="button" role="tab" aria-selected="false" onclick="showSub('comprobantes')" class="px-4 py-1.5 rounded-full font-label text-xs font-semibold transition-colors flex items-center gap-1.5 text-on-surface-variant hover:text-primary"><span class="material-symbols-outlined text-[16px]">receipt_long</span>Comprobantes</button>
+              <button type="button" role="tab" aria-selected="true" onclick="showSub('historial')" class="px-4 py-1.5 rounded-full font-label text-xs font-semibold transition-colors flex items-center gap-1.5 bg-surface-container-lowest text-primary shadow-sm"><span class="material-symbols-outlined text-[16px]">history</span>Historial</button>
+            </div>
+          </div>
           <p class="text-xs font-label uppercase tracking-widest text-tertiary mb-1">Historial mensual</p>
           <h2 class="text-4xl font-headline font-bold text-on-surface tracking-tight mb-1">Historial de gastos</h2>
           <p class="text-sm text-on-surface-variant mb-6">Todo lo registrado y pagado, mes por mes.</p>
@@ -5098,17 +5116,24 @@ body.tema-cristal #cfrep-contenido button.bg-surface-container-high, body.tema-c
               <button onclick="cambiarVistaHistorial('hoja')" id="hvista-hoja" class="px-3 py-1.5 rounded-full font-label text-xs font-semibold transition-colors flex items-center gap-1.5"><span class="material-symbols-outlined text-[16px]">table_chart</span>Hoja de cálculo</button>
             </div>
           </div>
-          <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
-            <div class="flex gap-2 flex-wrap items-center" id="hist-filtros"></div>
-            <div class="flex items-center gap-2 flex-wrap">
-              <div class="relative">
-                <span class="material-symbols-outlined text-[18px] text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">search</span>
-                <input id="hist-buscar" oninput="renderHistorialVistaActual()" type="text" placeholder="Buscar por concepto, proveedor o empresa..." class="bg-surface-container-lowest rounded-full pl-10 pr-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary/40 w-72 shadow-sm">
-              </div>
-              <!-- Exporta exactamente lo que está filtrado/buscado en este momento (ver filasHistorialParaExportar) -->
+          <div class="gx-search mb-3">
+            <span class="material-symbols-outlined text-[26px] text-on-surface shrink-0">search</span>
+            <input id="hist-buscar" type="text" autocomplete="off" oninput="histAlEscribir()" placeholder="Busca por concepto, proveedor o empresa…">
+            <button type="button" id="hist-x" onclick="histLimpiarBusqueda()" class="hidden text-on-surface-variant hover:text-on-surface" title="Borrar búsqueda"><span class="material-symbols-outlined text-[20px]">close</span></button>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap mb-3" id="hist-filtros"></div>
+          <div class="flex items-center gap-3 flex-wrap mb-6">
+            <span id="hist-conteo" class="font-headline text-lg text-on-surface font-semibold">—</span>
+            <span class="ml-auto flex items-center gap-2 flex-wrap">
+              <span class="text-[11px] font-label uppercase tracking-widest text-on-surface-variant/75 font-bold">Orden</span>
+              <select id="hist-orden" onchange="ordenHist=this.value;renderHistorialVistaActual()" class="gx-dd font-label" style="padding:5px 10px">
+                <option value="pago_rec">Pagados: más reciente primero</option>
+                <option value="pago_ant">Pagados: más antiguo primero</option>
+                <option value="registro">Por fecha de registro</option>
+              </select>
               <button onclick="exportarHistorialExcel()" data-tip="Descargar lo filtrado en Excel" class="flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-surface-container-high text-on-surface font-label text-xs font-semibold hover:bg-surface-container-highest transition-colors"><span class="material-symbols-outlined text-[16px]">description</span>Excel</button>
               <button onclick="exportarHistorialPDF()" data-tip="Descargar lo filtrado en PDF" class="flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-surface-container-high text-on-surface font-label text-xs font-semibold hover:bg-surface-container-highest transition-colors"><span class="material-symbols-outlined text-[16px]">picture_as_pdf</span>PDF</button>
-            </div>
+            </span>
           </div>
 
           <div id="hist-vista-tarjetas">
@@ -5173,9 +5198,16 @@ body.tema-cristal #cfrep-contenido button.bg-surface-container-high, body.tema-c
 
         <!-- SUBVIEW: ALMACÉN DE COMPROBANTES (dentro de "Cuentas por pagar") -->
         <div id="sub-comprobantes" class="sub">
+          <div class="cxpa-tabs flex items-center gap-3 mb-5 flex-wrap">
+            <span class="text-[11px] font-label uppercase tracking-widest text-on-surface-variant/75 font-bold">Comprobantes e historial</span>
+            <div class="flex gap-1 bg-surface-container-high rounded-full p-1" role="tablist">
+              <button type="button" role="tab" aria-selected="true" onclick="showSub('comprobantes')" class="px-4 py-1.5 rounded-full font-label text-xs font-semibold transition-colors flex items-center gap-1.5 bg-surface-container-lowest text-primary shadow-sm"><span class="material-symbols-outlined text-[16px]">receipt_long</span>Comprobantes</button>
+              <button type="button" role="tab" aria-selected="false" onclick="showSub('historial')" class="px-4 py-1.5 rounded-full font-label text-xs font-semibold transition-colors flex items-center gap-1.5 text-on-surface-variant hover:text-primary"><span class="material-symbols-outlined text-[16px]">history</span>Historial</button>
+            </div>
+          </div>
           <p class="text-xs font-label uppercase tracking-widest text-tertiary mb-1">Cuentas por pagar</p>
           <h2 class="text-4xl font-headline font-bold text-on-surface tracking-tight mb-1">Almacén de comprobantes</h2>
-          <p class="text-sm text-on-surface-variant mb-6">Comprobantes de pago de todos los gastos ya pagados, junto con sus documentos de soporte (factura, cotización, etc.) — todo en la misma carpeta por gasto, nunca suelto. Filtra por empresa o rubro para encontrar rápido lo que buscas.</p>
+          <p class="text-sm text-on-surface-variant mb-6">Todos los archivos que se suben a los gastos, ya estén pagados o pendientes de pago: comprobantes de pago y documentos de soporte (factura, cotización, etc.), en la misma carpeta por gasto, nunca sueltos. El contorno verde es de un gasto ya pagado; el ámbar, de uno que aún no se paga.</p>
 
           <div class="flex items-center justify-between mb-4 flex-wrap gap-3">
             <div class="flex items-center gap-1">
@@ -7652,7 +7684,7 @@ function refrescarNavAdmin() {
     if (!el) return;
     el.className = 'cursor-pointer flex items-center py-2 rounded-xl transition-all duration-300 ' +
       (col ? 'justify-center ' : 'px-4 ') +
-      (k === name ? 'bg-surface-container-highest text-primary font-semibold' : 'text-on-surface-variant hover:bg-primary/10 hover:text-primary');
+      ((k === name || (k === 'comprobantes' && name === 'historial')) ? 'bg-surface-container-highest text-primary font-semibold' : 'text-on-surface-variant hover:bg-primary/10 hover:text-primary');
     const label = el.querySelector('.admin-nav-label');
     if (label) label.classList.toggle('hidden', col);
     const icon = el.querySelector('.material-symbols-outlined');
@@ -33959,6 +33991,25 @@ function mpPintarNotas(g) {
   el.innerHTML = h; el.classList.toggle('hidden', !h);
 }
 
+// ---------- Historial de gastos: buscador ancho, orden por fecha de pago (2026-11-30) ----------
+let ordenHist = 'pago_rec';
+function histAlEscribir() { renderHistorialVistaActual(); }
+function histLimpiarBusqueda() { const i = document.getElementById('hist-buscar'); i.value = ''; renderHistorialVistaActual(); i.focus(); }
+// Ordena por la fecha en que se pagó cada gasto. Lo pendiente (sin fecha de pago) queda al final, por fecha límite.
+function histOrdenar(arr) {
+  const a = arr.slice(), pag = g => g.estado === 'pagado' && g.fecha_pago ? String(g.fecha_pago) : '';
+  const porReg = (x, y) => String(x.fecha_registro || '').localeCompare(String(y.fecha_registro || '')) || String(x.created_at || '').localeCompare(String(y.created_at || ''));
+  if (ordenHist === 'registro') return a.sort(porReg);
+  const dir = ordenHist === 'pago_ant' ? 1 : -1;
+  return a.sort((x, y) => {
+    const px = pag(x), py = pag(y);
+    if (px && py) return (px.localeCompare(py) || String(x.created_at || '').localeCompare(String(y.created_at || ''))) * dir;
+    if (px) return -1;
+    if (py) return 1;
+    return String(x.fecha_limite_pago || '9999').localeCompare(String(y.fecha_limite_pago || '9999')) || porReg(x, y);
+  });
+}
+
 let gxTabAnim = '';
 // Una pestaña: símbolo en un chip de color, nombre, contador y resumen. El color (--c1/--c2) lo pone su clase gx-tab-<k>.
 function gxTabHtml(k, icono, etq, n, sub, activa, titulo, alerta) {
@@ -36869,25 +36920,18 @@ function renderHistorialFiltros() {
     { valor: 'pagado', etiqueta: 'Solo pagados' },
     { valor: 'pendiente', etiqueta: 'Solo pendientes' },
   ];
-  const selectClase = 'bg-surface-container-high text-on-surface text-xs font-label font-semibold rounded-full pl-3 pr-2 py-2 outline-none focus:ring-2 focus:ring-primary/40 border-none cursor-pointer';
   const opcion = (valor, actual, etiqueta) => '<option value="' + valor.replace(/"/g, '&quot;') + '"' + (valor === actual ? ' selected' : '') + '>' + etiqueta + '</option>';
-
+  const pill = (icono, fb, fc, alCambiar, opciones, activo) =>
+    '<label class="gx-dd hist-dd font-label' + (activo ? ' act' : '') + '"><span class="gx-fi" style="--fb:' + fb + ';--fc:' + fc + '"><span class="material-symbols-outlined text-[16px]">' + icono + '</span></span>' +
+    '<select onchange="' + alCambiar + '" class="hist-sel">' + opciones + '</select><span class="material-symbols-outlined text-[18px] hist-chev">expand_more</span></label>';
+  const hayFiltros = filtroEmpresaHist !== 'todas' || filtroRubroHist !== 'todos' || filtroMedioHist !== 'todas' || filtroEstadoHist !== 'todos';
   document.getElementById('hist-filtros').innerHTML =
-    '<select onchange="filtroEmpresaHist=this.value;renderHistorialVistaActual()" class="' + selectClase + '">' +
-      empresas.map(e => opcion(e, filtroEmpresaHist, e === 'todas' ? 'Todas las empresas' : e)).join('') +
-    '</select>' +
-    '<select onchange="filtroRubroHist=this.value;renderHistorialVistaActual()" class="' + selectClase + '">' +
-      rubros.map(r => opcion(r, filtroRubroHist, r === 'todos' ? 'Todos los rubros' : r)).join('') +
-    '</select>' +
-    '<select onchange="filtroMedioHist=this.value;renderHistorialVistaActual()" class="' + selectClase + '">' +
-      medios.map(k => { const m = MEDIOS_PAGO.find(x => x.key === k); return opcion(k, filtroMedioHist, m ? m.label : 'Todas las formas'); }).join('') +
-    '</select>' +
-    '<select onchange="filtroEstadoHist=this.value;renderHistorialVistaActual()" class="' + selectClase + '">' +
-      estados.map(e => opcion(e.valor, filtroEstadoHist, e.etiqueta)).join('') +
-    '</select>' +
-    (filtroEmpresaHist !== 'todas' || filtroRubroHist !== 'todos' || filtroMedioHist !== 'todas' || filtroEstadoHist !== 'todos'
-      ? '<button onclick="historialLimpiarFiltros()" data-tip="Quitar todos los filtros" class="text-on-surface-variant hover:text-error p-2 rounded-full hover:bg-surface-container-high transition-colors"><span class="material-symbols-outlined text-[18px]">filter_alt_off</span></button>'
-      : '');
+    '<span class="text-[11px] font-label uppercase tracking-widest text-on-surface-variant/75 font-bold mr-1">Filtrar</span>' +
+    pill('apartment', '#eef3ff', '#094cb2', 'filtroEmpresaHist=this.value;renderHistorialFiltros()', empresas.map(e => opcion(e, filtroEmpresaHist, e === 'todas' ? 'Todas las empresas' : e)).join(''), filtroEmpresaHist !== 'todas') +
+    pill('sell', '#dff6f1', '#0f766e', 'filtroRubroHist=this.value;renderHistorialFiltros()', rubros.map(r => opcion(r, filtroRubroHist, r === 'todos' ? 'Todos los rubros' : r)).join(''), filtroRubroHist !== 'todos') +
+    pill('payments', '#e3f6e8', '#15803d', 'filtroMedioHist=this.value;renderHistorialFiltros()', medios.map(k => { const m = MEDIOS_PAGO.find(x => x.key === k); return opcion(k, filtroMedioHist, m ? m.label : 'Todas las formas'); }).join(''), filtroMedioHist !== 'todas') +
+    pill('task_alt', '#fff1cc', '#b7791f', 'filtroEstadoHist=this.value;renderHistorialFiltros()', estados.map(e => opcion(e.valor, filtroEstadoHist, e.etiqueta)).join(''), filtroEstadoHist !== 'todos') +
+    (hayFiltros ? '<button type="button" onclick="historialLimpiarFiltros()" class="hist-limpiar font-label"><span class="material-symbols-outlined text-[16px]">filter_alt_off</span>Quitar filtros</button>' : '');
   renderHistorialVistaActual();
 }
 
@@ -36916,7 +36960,7 @@ function cambiarVistaHistorial(v) {
 // Historial (tarjetas, hoja y ahora los exportables) — se extrajo aparte para no repetirlo.
 function listaHistorialFiltrada() {
   const q = (document.getElementById('hist-buscar').value || '').trim().toLowerCase();
-  return gastosHistorialCache
+  return histOrdenar(gastosHistorialCache
     .filter(g => filtroEmpresaHist === 'todas' || nombreEmpresaGasto(g) === filtroEmpresaHist)
     .filter(g => filtroRubroHist === 'todos' || (g.rubro || 'Sin rubro') === filtroRubroHist)
     .filter(g => filtroMedioHist === 'todas' || mediosPagoDeGasto(g).some(m => m.key === filtroMedioHist))
@@ -36926,11 +36970,14 @@ function listaHistorialFiltrada() {
       const empresa = nombreEmpresaGasto(g).toLowerCase();
       const proveedor = (gastoProveedor(g) || '').toLowerCase();
       return (g.concepto || '').toLowerCase().includes(q) || empresa.includes(q) || proveedor.includes(q);
-    });
+    }));
 }
 
 function renderHistorialVistaActual() {
   const list = listaHistorialFiltrada();
+  { const nTot = gastosHistorialCache.length, c = document.getElementById('hist-conteo'), x = document.getElementById('hist-x');
+    if (c) c.textContent = list.length + ' de ' + nTot + ' gasto' + (nTot === 1 ? '' : 's');
+    if (x) x.classList.toggle('hidden', !document.getElementById('hist-buscar').value); }
 
   const totalRegistrado = list.reduce((s, g) => s + Number(g.monto), 0);
   // Pagado = los gastos ya liquidados + lo abonado en los que siguen pendientes (un abono también es dinero pagado).
@@ -37184,7 +37231,7 @@ function exportarHistorialPDF() {
 // ============================================================
 let comprobantesMesActual = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let comprobantesGastosCache = [];
-let comprobantesFiltro = 'todos'; // 'todos' | 'con' | 'faltan'
+let comprobantesFiltro = 'todos'; // 'todos' | 'pagados' | 'pendientes' | 'faltan' (pagados sin comprobante de pago)
 let compFiltroEmpresa = ''; // filtro avanzado (discreto) por empresa
 let compFiltroRubro = ''; // filtro avanzado (discreto) por rubro
 // Galería con miniatura real (Propuesta B, a pedido de Sergio, 2026-10-26): caché de la
@@ -37273,20 +37320,21 @@ async function cargarComprobantesDelMes() {
     .select('*, empresas(nombre), pagador:personas!gastos_pagado_por_fkey(nombre)')
     // Ver nota en fetchGastosChecklist -- mismo criterio, el almacén también es por razón social.
     .eq('razon_social_id', rsActivaCxP)
-    .eq('estado', 'pagado')
     .or(
       'mes_generado.eq.' + mesTxt + ',' +
       'and(mes_generado.is.null,fecha_limite_pago.gte.' + inicio + ',fecha_limite_pago.lte.' + fin + '),' +
       'and(mes_generado.is.null,fecha_limite_pago.is.null,fecha_registro.gte.' + inicio + ',fecha_registro.lte.' + fin + ')'
     )
-    .order('fecha_pago', { ascending: false });
+    .order('fecha_pago', { ascending: false })
+    .order('created_at', { ascending: false });
 
   if (error) {
     document.getElementById('comp-galeria').innerHTML = '<p class="col-span-full text-center text-sm text-error py-10">No se pudo cargar: ' + error.message + '</p>';
     comprobantesGastosCache = [];
     return;
   }
-  comprobantesGastosCache = data || [];
+  // Los pagados siempre (para ver a cuáles les falta el comprobante); los pendientes solo si ya tienen algún archivo subido.
+  comprobantesGastosCache = (data || []).filter(g => g.estado === 'pagado' || totalArchivosGastoParaZip(g) > 0);
   poblarSelectEmpresasComprobantes();
   poblarSelectRubrosComprobantes();
   renderAlmacenComprobantes();
@@ -37427,8 +37475,9 @@ function comprobantesFiltrar(f) {
 function renderAlmacenComprobantes() {
   const q = (document.getElementById('comp-buscar').value || '').trim().toLowerCase();
   let lista = comprobantesGastosCache;
-  if (comprobantesFiltro === 'con') lista = lista.filter(g => g.comprobante_url);
-  if (comprobantesFiltro === 'faltan') lista = lista.filter(g => !g.comprobante_url);
+  if (comprobantesFiltro === 'pagados') lista = lista.filter(g => g.estado === 'pagado');
+  if (comprobantesFiltro === 'pendientes') lista = lista.filter(g => g.estado !== 'pagado');
+  if (comprobantesFiltro === 'faltan') lista = lista.filter(g => g.estado === 'pagado' && conteoArchivosGasto(g).comp === 0);
   if (compFiltroEmpresa) {
     lista = lista.filter(g => (g.empresas ? g.empresas.nombre : (g.empresa_nombre_libre || '')) === compFiltroEmpresa);
   }
@@ -37443,18 +37492,19 @@ function renderAlmacenComprobantes() {
     });
   }
 
-  const totalCon = comprobantesGastosCache.filter(g => g.comprobante_url).length;
-  const totalFaltan = comprobantesGastosCache.length - totalCon;
+  const nPagados = comprobantesGastosCache.filter(g => g.estado === 'pagado').length;
+  const nFaltan = comprobantesGastosCache.filter(g => g.estado === 'pagado' && conteoArchivosGasto(g).comp === 0).length;
   const tabs = [
-    { id: 'todos', label: 'Todos', count: comprobantesGastosCache.length },
-    { id: 'con', label: 'Con comprobante', count: totalCon },
-    { id: 'faltan', label: 'Faltantes', count: totalFaltan },
+    { id: 'todos', label: 'Todos los comprobantes subidos', count: comprobantesGastosCache.length },
+    { id: 'pagados', label: 'Pagados', count: nPagados },
+    { id: 'pendientes', label: 'Pendientes de pago', count: comprobantesGastosCache.length - nPagados },
+    { id: 'faltan', label: 'Pagados sin comprobante', count: nFaltan },
   ];
   document.getElementById('comp-filtro-tabs').innerHTML = tabs.map(t => {
     const activo = comprobantesFiltro === t.id;
     return '<button onclick="comprobantesFiltrar(\'' + t.id + '\')" class="px-4 py-2 rounded-full font-label text-xs font-semibold transition-colors ' +
       (activo ? 'bg-on-surface text-surface' : 'bg-surface-container-high text-on-surface hover:bg-surface-container-highest') + '">' + t.label + ' (' + t.count + ')</button>';
-  }).join('');
+  }).join('') + '<span class="inline-flex items-center gap-3 ml-2 text-[11px] font-label text-on-surface-variant"><span class="inline-flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded-full" style="border:2.5px solid #16a34a"></span>Pagado</span><span class="inline-flex items-center gap-1.5"><span class="inline-block w-3 h-3 rounded-full" style="border:2.5px solid #f59e0b"></span>Pendiente de pago</span></span>';
 
   const galeria = document.getElementById('comp-galeria');
   if (!lista.length) {
@@ -37463,20 +37513,26 @@ function renderAlmacenComprobantes() {
   }
 
   galeria.innerHTML = lista.map(g => {
-    const tiene = !!g.comprobante_url;
+    const tiene = conteoArchivosGasto(g).comp > 0;
     const empresaNombre = g.empresas ? g.empresas.nombre : (g.empresa_nombre_libre || 'Sin empresa');
     const proveedor = gastoProveedor(g);
     const pagador = g.pagador ? g.pagador.nombre : '—';
     const totalDocs = totalDocumentosGasto(g);
 
-    const estadoPill = tiene
-      ? '<span class="inline-flex items-center gap-1 text-[11px] font-label font-semibold px-2.5 py-1 rounded-full bg-green-50 text-green-700 whitespace-nowrap"><span class="material-symbols-outlined text-[13px]">check_circle</span>Subido</span>'
-      : '<span class="inline-flex items-center gap-1 text-[11px] font-label font-semibold px-2.5 py-1 rounded-full bg-tertiary-container/30 text-tertiary whitespace-nowrap"><span class="material-symbols-outlined text-[13px]">upload_file</span>Faltante</span>';
+    const pagadoG = g.estado === 'pagado';
+    const contorno = pagadoG ? '#16a34a' : '#f59e0b';
+    const estadoPill = !pagadoG
+      ? '<span class="inline-flex items-center gap-1 text-[11px] font-label font-semibold px-2.5 py-1 rounded-full whitespace-nowrap" style="background:#fef3c7;color:#92400e"><span class="material-symbols-outlined text-[13px]">hourglass_top</span>' + (esPagoParcial(g) ? 'Con abonos' : 'Por pagar') + '</span>'
+      : tiene
+      ? '<span class="inline-flex items-center gap-1 text-[11px] font-label font-semibold px-2.5 py-1 rounded-full bg-green-50 text-green-700 whitespace-nowrap"><span class="material-symbols-outlined text-[13px]">check_circle</span>Pagado</span>'
+      : '<span class="inline-flex items-center gap-1 text-[11px] font-label font-semibold px-2.5 py-1 rounded-full bg-tertiary-container/30 text-tertiary whitespace-nowrap"><span class="material-symbols-outlined text-[13px]">upload_file</span>Sin comprobante</span>';
 
     // Columna REP: solo aplica a PPD (todos los gastos de esta galería ya están pagados, así
     // que no hace falta repetir esa condición). Mismo componente que en la tabla de antes y en
     // "Gastos pendientes" (repArchivoHtml/repSlotsAbonosHtml), nada nuevo aquí.
-    const repResumen = g.metodo_pago !== 'PPD'
+    const repResumen = !pagadoG
+      ? '<span class="text-[10.5px] font-label font-semibold" style="color:#b45309">' + (g.fecha_limite_pago ? 'Vence ' + formatoFechaCorta(g.fecha_limite_pago) : 'Sin fecha límite') + '</span>'
+      : g.metodo_pago !== 'PPD'
       ? '<span class="text-[10.5px] text-on-surface-variant/50 italic">REP no aplica</span>'
       : abonosDeGasto(g).length
       ? repSlotsAbonosHtml(g)
@@ -37493,7 +37549,7 @@ function renderAlmacenComprobantes() {
     // ícono genérico de carpeta como antes.
     const miniatura = miniaturaHtml(comprobantesMiniaturas[g.id]);
 
-    return '<div data-gasto-id="' + g.id + '" onclick="abrirCarpetaGasto(\'' + g.id + '\')" class="bg-surface-container-lowest rounded-2xl shadow-sm hover:shadow-md transition-shadow overflow-hidden cursor-pointer flex flex-col">' +
+    return '<div data-gasto-id="' + g.id + '" data-estado-pago="' + (pagadoG ? 'pagado' : 'pendiente') + '" onclick="abrirCarpetaGasto(\'' + g.id + '\')" style="border:3px solid ' + contorno + ' !important" class="bg-surface-container-lowest rounded-2xl shadow-sm hover:shadow-md transition-shadow overflow-hidden cursor-pointer flex flex-col">' +
       // overflow-hidden + shrink-0 aquí (y no solo en la tarjeta) es lo que de verdad recorta la
       // miniatura al tamaño de la caja -- sin esto, una foto/escaneo muy alto "empuja" la caja a
       // crecer a su tamaño natural (el error que reportó Sergio, 2026-10-27), descuadrando esa
@@ -37511,10 +37567,10 @@ function renderAlmacenComprobantes() {
         '</div>' +
         '<div class="flex items-end justify-between gap-2 pt-2 mt-auto border-t border-outline-variant/15">' +
           repResumen +
-          '<span class="text-[10.5px] text-on-surface-variant text-right whitespace-nowrap">' + pagador + (g.fecha_pago ? '<br>' + formatoFechaCorta(g.fecha_pago) : '') + '</span>' +
+          '<span class="text-[10.5px] text-on-surface-variant text-right whitespace-nowrap">' + (pagadoG ? pagador + (g.fecha_pago ? '<br>' + formatoFechaCorta(g.fecha_pago) : '') : 'Registró ' + (nombrePersona(g.registrado_por) || '—')) + '</span>' +
         '</div>' +
         '<div class="flex items-center justify-end gap-1 -mb-1 -mr-1">' +
-          (tiene ? '<button type="button" onclick="event.stopPropagation(); descargarEntrega(\'' + g.comprobante_url + '\', \'comprobante\', \'comprobantes\')" data-tip="Descargar comprobante" class="text-on-surface-variant hover:text-primary p-1.5"><span class="material-symbols-outlined text-[17px]">download</span></button>' : '') +
+          (g.comprobante_url ? '<button type="button" onclick="event.stopPropagation(); descargarEntrega(\'' + g.comprobante_url + '\', \'comprobante\', \'comprobantes\')" data-tip="Descargar comprobante" class="text-on-surface-variant hover:text-primary p-1.5"><span class="material-symbols-outlined text-[17px]">download</span></button>' : '') +
           '<button type="button" onclick="event.stopPropagation(); abrirCarpetaGasto(\'' + g.id + '\')" data-tip="Ver documentos" class="text-on-surface-variant hover:text-primary p-1.5"><span class="material-symbols-outlined text-[17px]">folder_open</span></button>' +
         '</div>' +
       '</div>' +
