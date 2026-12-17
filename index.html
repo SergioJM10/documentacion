@@ -49130,7 +49130,7 @@ function cjAbrirCajon(id, callback) {
     h += '<div class="mt-5 rounded-2xl bg-sky-50 ring-1 ring-sky-200 p-4"><p class="font-semibold text-sky-900">Archivos de referencia</p><p class="text-xs text-sky-900/80 mb-3">Ejemplos reales de cómo debe verse (hasta ' + CJ_MAX_REF + '). También los manejas en la pestaña «Referencias IA».</p>' +
       cjHtmlRefsCajon(c, 'modal') +
       '<label class="' + CJ_LABEL + ' mt-3">Guía de reconocimiento (la IA la escribe desde las referencias; puedes corregirla)<textarea id="cj-c-huella" rows="6" class="' + CJ_INPUT + ' font-mono text-xs">' + cfEsc(c.huella || '') + '</textarea></label>' +
-      '<div class="flex items-center gap-2 mt-2"><button onclick="cjGenerarHuella(\'' + id + '\')" ' + (cjRefs(c).length ? '' : 'disabled') + ' class="' + CJ_BTN_S + (cjRefs(c).length ? '' : ' opacity-50') + '"><span class="material-symbols-outlined text-[16px]">auto_awesome</span>Generar guía con IA</button><span id="cj-c-huella-st" class="text-xs text-on-surface-variant">' + (c.huella_generada_en ? 'Generada ' + cjFechaCorta(c.huella_generada_en.slice(0, 10)) : '') + '</span></div></div>';
+      '<div class="flex items-center gap-2 mt-2"><button onclick="cjGenerarHuella(\'' + id + '\')" ' + (cjRefs(c).length ? '' : 'disabled') + ' class="' + CJ_BTN_S + (cjRefs(c).length ? '' : ' opacity-50') + '"><span class="material-symbols-outlined text-[16px]">auto_awesome</span>Generar ficha con IA</button><span id="cj-c-huella-st" class="text-xs text-on-surface-variant">' + (c.huella_generada_en ? 'Generada ' + cjFechaCorta(c.huella_generada_en.slice(0, 10)) : '') + '</span></div></div>';
   }
   if (id) {
     h += '<div class="mt-4"><p class="text-sm font-semibold mb-1">Lo usan</p>' + (usos.length ? usos.map(u => '<div class="text-xs px-3 py-2 rounded-xl bg-violet-50 mb-1"><b>' + cfEsc(u.empresa) + '</b> · ' + cfEsc(u.req.nombre) + (u.total > 1 ? ' · parte ' + u.pos + ' de ' + u.total : '') + ' · ' + cjModoLabel(u.req.modo_entrega) + '</div>').join('') : '<p class="text-xs text-on-surface-variant">Ninguna empresa lo pide todavía.</p>') + '</div>';
@@ -49237,7 +49237,7 @@ async function cjSubirEjemplo(id, files, desde) {
   cjRefrescarRefs(id, desde);
   // Guía automática solo si aún no tiene; si ya tiene, el admin decide regenerarla.
   const c2 = cjCajones.find(x => x.id === id);
-  if (c2 && !c2.huella && !cjSoloExt(c2)) { mostrarNotificacionBreve('Referencia subida; la IA está escribiendo la guía…'); desde === 'modal' ? cjGenerarHuella(id) : cjGenerarHuellaTab(id); }
+  if (c2 && !c2.ficha && !cjSoloExt(c2)) { mostrarNotificacionBreve('Referencia subida; la IA está escribiendo la ficha…'); desde === 'modal' ? cjGenerarHuella(id) : cjGenerarHuellaTab(id); }
   else mostrarNotificacionBreve('Referencia agregada. Si quieres, vuelve a generar la guía.');
 }
 async function cjVerEjemplo(id, idx) {
@@ -49296,30 +49296,31 @@ function cjGrupoDe(id) { return cjGruposRef().find(g => g.cajones.some(c => c.id
 function cjRefEstado(c) {
   if (cjSoloExt(c)) return ['Por extensión', 'bg-slate-100 text-slate-700'];
   if (!cjRefs(c).length) return ['Sin ejemplo', 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'];
-  if (!c.huella) return ['Sin guía', 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'];
-  return ['Guía lista', 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'];
+  if (cjFichaValida(c)) return ['Ficha lista', 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'];
+  if (c.huella) return ['Guía anterior', 'bg-slate-100 text-slate-700 ring-1 ring-slate-200'];
+  return ['Sin ficha', 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'];
 }
 function cjEsOpcionalEnAlgo(c) { return cjRC.some(x => x.cajon_id === c.id && x.opcional); }
 
 function cjHtmlReferencias() {
   if (cjRefVer && cjCajones.some(c => c.id === cjRefVer)) return cjHtmlVisorRef(cjCajones.find(c => c.id === cjRefVer));
   const activos = cjCajones.filter(c => c.activo);
-  const conRef = activos.filter(cjRefCubierto).length, conGuia = activos.filter(c => c.huella || cjSoloExt(c)).length;
+  const conRef = activos.filter(cjRefCubierto).length, conGuia = activos.filter(c => cjFichaValida(c) || cjSoloExt(c)).length;
   let h = '<div class="grid grid-cols-1 lg:grid-cols-3 gap-3 mb-4">' +
     '<div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-5">' +
     '<p class="text-base font-semibold text-slate-900">Referencias para la IA</p>' +
-    '<p class="text-sm text-slate-600 mt-1">Cada documento muestra su primera hoja. Los que una empresa pide juntos quedan en el mismo grupo. Da clic en uno para verlo en grande con lo que la IA busca en él.</p>' +
-    '<div class="mt-4 flex justify-between text-xs font-semibold text-slate-700 mb-1"><span>' + conRef + ' de ' + activos.length + ' con ejemplo</span><span>' + conGuia + ' con guía</span></div>' +
+    '<p class="text-sm text-slate-600 mt-1">Cada carpeta junta los documentos que una empresa pide juntos. Ábrela y da clic en un documento para verlo en grande con su ficha: qué datos lee Core, con qué no confundirlo y qué revisa.</p>' +
+    '<div class="mt-4 flex justify-between text-xs font-semibold text-slate-700 mb-1"><span>' + conRef + ' de ' + activos.length + ' con ejemplo</span><span>' + conGuia + ' con ficha</span></div>' +
     '<div class="h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-blue-600" style="width:' + (activos.length ? Math.round(conRef * 100 / activos.length) : 0) + '%"></div></div></div>' +
     '<div class="bg-white rounded-xl border border-slate-200 p-5 flex flex-col">' +
     '<p class="text-base font-semibold text-slate-900">Probar con un archivo</p>' +
     '<p class="text-sm text-slate-600 mt-1 mb-3">Core te dice en qué documento lo pondría y qué periodo lee. No se guarda.</p>' +
     '<label ondragover="event.preventDefault()" ondrop="event.preventDefault();cjProbarClasificacion(event.dataTransfer.files)" class="flex-1 min-h-[64px] flex items-center justify-center rounded-lg border-2 border-dashed border-slate-300 text-sm font-semibold text-slate-700 cursor-pointer hover:bg-slate-50">Suelta o elige un archivo<input type="file" class="hidden" onchange="cjProbarClasificacion(this.files); this.value=\'\'"></label></div></div>' +
     '<div id="cj-prueba-res"></div>';
-  const fs = [['todos', 'Todos'], ['sin_ref', 'Sin ejemplo'], ['sin_guia', 'Sin guía']];
+  const fs = [['todos', 'Todos'], ['sin_ref', 'Sin ejemplo'], ['sin_guia', 'Sin ficha']];
   h += '<div class="flex gap-2 flex-wrap items-center mb-4">' + fs.map(f => '<button onclick="cjSetRefFiltro(\'' + f[0] + '\')" class="px-3 py-1.5 rounded-lg text-sm font-semibold ' + (cjRefFiltro === f[0] ? 'bg-slate-900 text-white' : 'bg-white border border-slate-300 text-slate-800 hover:bg-slate-50') + '">' + f[1] + '</button>').join('') +
     '<button onclick="cjAbrirCajon(null)" class="ml-auto px-3 py-1.5 rounded-lg text-sm font-semibold bg-white border border-slate-300 text-slate-800 hover:bg-slate-50">+ Documento nuevo</button></div>';
-  const pasa = c => cjRefFiltro === 'sin_ref' ? !cjRefCubierto(c) : cjRefFiltro === 'sin_guia' ? !(c.huella || cjSoloExt(c)) : true;
+  const pasa = c => cjRefFiltro === 'sin_ref' ? !cjRefCubierto(c) : cjRefFiltro === 'sin_guia' ? !(cjFichaValida(c) || cjSoloExt(c)) : true;
   const grupos = cjGruposRef().map(g => Object.assign({}, g, { cajones: g.cajones.filter(pasa) })).filter(g => g.cajones.length);
   if (!grupos.length) return h + '<p class="text-sm text-slate-600 py-8 text-center">' + (activos.length ? 'Ningún documento en este filtro.' : 'Esta razón social aún no tiene documentos.') + '</p>';
   h += '<div class="grid grid-cols-1 xl:grid-cols-2 gap-4">' + grupos.map(cjHtmlGrupoRef).join('') + '</div>';
@@ -49327,11 +49328,21 @@ function cjHtmlReferencias() {
   return h;
 }
 function cjHtmlGrupoRef(g) {
-  return '<section class="bg-white rounded-xl border border-slate-200 p-4' + (g.cajones.length > 3 ? ' xl:col-span-2' : '') + '">' +
-    '<div class="flex items-baseline justify-between gap-3 flex-wrap mb-3"><div><span class="text-base font-semibold text-slate-900">' + cfEsc(g.titulo) + '</span> <span class="text-sm text-slate-600">· ' + cfEsc(g.sub) + '</span></div>' +
-    (g.titulo !== 'Documentos sueltos' ? '<span class="text-xs font-semibold text-blue-700">' + g.cajones.length + ' conectados</span>' : '') + '</div>' +
-    '<div class="flex gap-4 flex-wrap">' + g.cajones.map(cjHtmlMiniRef).join('') + '</div></section>';
+  const abierta = !cjRefCerradas.has(g.titulo);
+  const nOk = g.cajones.filter(cjRefCubierto).length, n = g.cajones.length;
+  return '<section class="bg-white rounded-xl border border-slate-200 overflow-hidden xl:col-span-2">' +
+    '<button onclick="cjRefToggleCarpeta(this.dataset.t)" data-t="' + cfEsc(g.titulo) + '" aria-expanded="' + abierta + '" class="w-full flex items-center gap-3 px-4 min-h-[56px] text-left hover:bg-slate-50' + (abierta ? ' bg-slate-50 border-b border-slate-200' : '') + '">' +
+    '<span class="material-symbols-outlined text-[20px] text-slate-500">' + (abierta ? 'expand_more' : 'chevron_right') + '</span>' +
+    '<span class="material-symbols-outlined text-[22px]" style="color:' + CJ_C + '">' + (abierta ? 'folder_open' : 'folder') + '</span>' +
+    '<span class="flex-1 min-w-0"><span class="block text-base font-semibold text-slate-900 truncate" title="' + cfEsc(g.titulo) + '">' + cfEsc(g.titulo) + '</span><span class="block text-xs text-slate-600 truncate">' + cfEsc(g.sub) + '</span></span>' +
+    '<span class="text-xs text-slate-600 hidden sm:inline">' + n + ' documento' + (n === 1 ? '' : 's') + '</span>' + cjCuentaCarpeta(nOk, n) + '</button>' +
+    (abierta ? '<div class="flex gap-4 flex-wrap p-4">' + g.cajones.map(cjHtmlMiniRef).join('') + '</div>' : '') + '</section>';
 }
+function cjCuentaCarpeta(ok, n) { return '<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full shrink-0 ' + (ok === n ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800') + '" title="' + ok + ' de ' + n + ' con ejemplo">' + ok + '/' + n + '</span>'; }
+let cjRefCerradas = new Set();   // carpetas cerradas en la galería
+let cjRefAbiertasVisor = new Set(); // carpetas abiertas en la columna del visor
+function cjRefToggleCarpeta(t) { if (cjRefCerradas.has(t)) cjRefCerradas.delete(t); else cjRefCerradas.add(t); cjRender(); }
+function cjRefToggleCarpetaVisor(t) { if (cjRefAbiertasVisor.has(t)) cjRefAbiertasVisor.delete(t); else cjRefAbiertasVisor.add(t); cjRender(); }
 function cjHtmlMiniRef(c) {
   const est = cjRefEstado(c), refs = cjRefs(c);
   let caja;
@@ -49390,70 +49401,107 @@ async function cjPintarMiniaturas() {
 function cjLineasGuia(c) {
   return String(c.huella || '').split('\n').map(l => l.replace(/^\s*[-•*]\s*/, '').trim()).filter(Boolean);
 }
+// ---------- ficha de reconocimiento ----------
+const cjFichaGenerando = new Set(), cjFichaError = {};
+function cjFichaValida(c) { return !!(c && c.ficha && Array.isArray(c.ficha.datos) && c.ficha.datos.length); }
+// Letras fijas (A, B, C…) solo para los datos que están escritos en la hoja.
+function cjFichaDatos(c) {
+  let k = 0;
+  return (cjFichaValida(c) ? c.ficha.datos : []).map((d, i) => Object.assign({}, d, { i: i, letra: d.en_hoja !== false ? String.fromCharCode(65 + (k++)) : null }));
+}
+// ¿Core ya sabe leer este documento sin IA? (los que programamos: opiniones, SUA, CFDI, ISN, federales…)
+function cjLeidoPorCore(c) {
+  if (cjSoloExt(c)) return true;
+  if (typeof cjsCajonFiscal !== 'function') return false;
+  const prev = typeof cjsPersona !== 'undefined' ? cjsPersona : null;
+  try { if (typeof cjsPersona !== 'undefined') cjsPersona = null; return Object.keys(CJ_FISCAL_NOMBRE).some(t => { const x = cjsCajonFiscal(t); return x && x.id === c.id; }); }
+  catch (e) { return false; }
+  finally { if (typeof cjsPersona !== 'undefined') cjsPersona = prev; }
+}
+function cjHtmlFicha(c) {
+  const refs = cjRefs(c), gen = cjFichaGenerando.has(c.id), err = cjFichaError[c.id];
+  const core = cjLeidoPorCore(c);
+  let h = '<div class="flex-1 min-w-0 w-full bg-white rounded-xl border border-slate-200 p-5 flex flex-col gap-5">' +
+    '<div class="flex items-start justify-between gap-3 flex-wrap"><div><h3 class="text-lg font-semibold text-slate-900">Cómo lo reconoce Core</h3>' +
+    (cjFichaValida(c) && c.ficha.resumen ? '<p class="text-sm text-slate-600">' + cfEsc(c.ficha.resumen) + '</p>' : '') + '</div>' +
+    '<span class="text-[11px] font-semibold px-2.5 py-1 rounded-full ' + (core ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200">Lo reconoce Core sin IA' : 'bg-sky-50 text-sky-800 ring-1 ring-sky-200">Se apoya en la IA') + '</span></div>';
+  if (gen) h += '<div class="flex items-center gap-3 rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-700"><span class="w-5 h-5 rounded-full border-[2.5px] border-slate-200 border-t-blue-700 animate-spin shrink-0"></span>La IA está leyendo el ejemplo y escribiendo la ficha. Tarda unos segundos.</div>';
+  if (err) h += '<p class="text-sm text-rose-800 bg-rose-50 rounded-lg px-4 py-3">No se pudo generar la ficha: ' + cfEsc(err) + '</p>';
+  if (!cjFichaValida(c)) {
+    if (!gen) h += '<div class="rounded-lg border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-700">' +
+      (refs.length ? (c.huella ? 'Este documento todavía tiene la guía anterior. ' : 'Todavía no tiene ficha. ') + 'Presiona «Generar ficha» y la IA la escribe leyendo el ejemplo.' : 'Sube un ejemplo y la IA escribirá la ficha sola.') + '</div>';
+  } else {
+    const ds = cjFichaDatos(c), f = c.ficha;
+    h += '<section class="flex flex-col"><p class="text-[11px] font-bold uppercase tracking-wider text-blue-800">1 · Datos que lee del documento</p><p class="text-xs text-slate-600 mb-1">Cada letra está marcada en la hoja. El valor es el de tu ejemplo.</p>' +
+      ds.map(d => '<div class="grid grid-cols-[26px_1fr] gap-3 py-2.5 border-b border-slate-100">' +
+        (d.letra ? '<span data-ficha="' + d.i + '" class="w-[22px] h-[22px] rounded-full bg-blue-700 text-white text-[11px] font-bold flex items-center justify-center" title="Marcado en la hoja">' + d.letra + '</span>'
+                 : '<span class="w-[22px] h-[22px] rounded-full bg-slate-100 text-slate-500 text-[11px] font-bold flex items-center justify-center" title="No está escrito en la hoja: se calcula">–</span>') +
+        '<div class="min-w-0"><div class="flex justify-between gap-3 flex-wrap"><span class="text-sm font-semibold text-slate-900">' + cfEsc(d.dato) + '</span>' +
+        (d.valor ? '<span class="text-sm font-mono text-slate-900 break-all">' + cfEsc(d.valor) + '</span>' : '') + '</div>' +
+        (d.texto && d.texto !== d.valor ? '<p class="text-xs text-slate-600">Busca: «' + cfEsc(d.texto) + '»</p>' : '') +
+        (d.para_que ? '<p class="text-xs text-slate-600">' + cfEsc(d.para_que) + '</p>' : '') +
+        (!d.letra ? '<p class="text-xs text-slate-500">No está escrito en la hoja: se calcula.</p>' : '<p data-ficha-st="' + d.i + '" class="text-xs text-slate-500"></p>') + '</div></div>').join('') +
+      (f.periodo ? '<p class="text-xs text-slate-700 bg-slate-50 rounded-lg px-3 py-2 mt-2"><b>Periodo:</b> ' + cfEsc(f.periodo) + '</p>' : '') + '</section>';
+    if (f.no_confundir && f.no_confundir.length) h += '<section><p class="text-[11px] font-bold uppercase tracking-wider text-slate-700">2 · No confundir con</p><p class="text-xs text-slate-600 mb-1">Lo que lo hace distinto de sus parecidos.</p>' +
+      f.no_confundir.map(n => '<div class="grid grid-cols-1 sm:grid-cols-[180px_1fr] gap-1 sm:gap-3 py-2 border-b border-slate-100 text-sm"><span class="font-semibold text-slate-900">' + cfEsc(n.con) + '</span><span class="text-slate-700">' + cfEsc(n.diferencia) + '</span></div>').join('') + '</section>';
+    if (f.revisiones && f.revisiones.length) h += '<section><p class="text-[11px] font-bold uppercase tracking-wider text-emerald-800 mb-1">3 · Al recibir uno nuevo revisa</p>' +
+      f.revisiones.map(r => '<div class="flex gap-3 items-start py-2 border-b border-slate-100 text-sm text-slate-800"><span class="w-5 h-5 rounded-full bg-emerald-50 text-emerald-800 flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-[14px]">check</span></span>' + cfEsc(r) + '</div>').join('') + '</section>';
+    h += '<p class="text-xs text-slate-500">Escrita por ' + cfEsc(String(c.ficha_modelo || 'IA').replace(/^anthropic\//, '').replace(/-/g, ' ')) + (c.ficha_generada_en ? ' · ' + cjFechaCorta(c.ficha_generada_en.slice(0, 10)) : '') + '. Al clasificar archivos nuevos, la IA sigue esta ficha.</p>';
+  }
+  // respaldo plegado: indicaciones fijas + guía de texto
+  h += '<details class="border-t border-slate-200 pt-3"' + (cjRefEditGuia ? ' open' : '') + '><summary class="text-sm font-semibold text-blue-700 cursor-pointer min-h-[32px] flex items-center">Indicaciones fijas y guía de texto (respaldo)</summary><div class="flex flex-col gap-2 mt-2">' +
+    '<label class="text-sm font-semibold text-slate-900">Indicaciones fijas <span class="font-normal text-slate-600">(la IA las respeta al escribir la ficha)</span><textarea id="cj-n-' + c.id + '" rows="3" class="mt-1.5 w-full rounded-lg border border-slate-300 p-2 text-sm font-normal" placeholder="Ej. El periodo es el año de la fecha de consulta">' + cfEsc(c.notas_ia || '') + '</textarea></label>' +
+    '<label class="text-sm font-semibold text-slate-900">Guía de texto que usa la IA al clasificar<textarea id="cj-g-' + c.id + '" rows="6" class="mt-1.5 w-full rounded-lg border border-slate-300 p-2 text-xs font-mono font-normal">' + cfEsc(c.huella || '') + '</textarea></label>' +
+    '<div><button onclick="cjRefEditGuia=true;cjGuardarGuiaTab(\'' + c.id + '\')" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-800 hover:bg-slate-50">Guardar</button></div></div></details>';
+  return h + '</div>';
+}
 function cjHtmlVisorRef(c) {
   const grupos = cjGruposRef(), g = cjGrupoDe(c.id) || { titulo: '', cajones: [c] };
   const refs = cjRefs(c), ej = refs[Math.min(cjRefEj, Math.max(0, refs.length - 1))];
-  const est = cjRefEstado(c);
-  // lista lateral por grupos
-  let nav = '';
+  if (g.titulo) cjRefAbiertasVisor.add(g.titulo);
+  // columna de carpetas
+  let nav = '<div class="sticky top-0 z-10 bg-white pb-2"><button onclick="cjRefCerrar()" class="w-full flex items-center justify-center gap-2 min-h-[44px] px-3 rounded-lg text-sm font-semibold text-white shadow-sm hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-600" style="background:' + CJ_C + '"><span class="material-symbols-outlined text-[20px]">arrow_back</span>Volver a la galería</button></div>' +
+    '<div class="flex gap-3 text-[11px] text-slate-600 px-2 pb-2"><span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-600"></span>con ficha</span><span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full ring-[1.5px] ring-amber-600 ring-inset"></span>falta</span></div>';
   grupos.forEach(gr => {
-    nav += '<p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 px-2 pt-3 pb-1">' + cfEsc(gr.titulo) + '</p>';
-    gr.cajones.forEach(x => {
-      const e = cjRefEstado(x), dot = e[0] === 'Guía lista' ? 'bg-emerald-600' : e[0] === 'Por extensión' ? 'bg-slate-400' : 'bg-amber-500';
-      nav += '<button onclick="cjRefAbrir(\'' + x.id + '\')" class="w-full text-left flex items-center gap-2 px-2 py-1.5 rounded-md text-sm ' + (x.id === c.id ? 'bg-blue-50 text-blue-800 font-semibold' : 'text-slate-800 hover:bg-slate-100') + '"><span class="w-2 h-2 rounded-full shrink-0 ' + dot + '"></span><span class="truncate">' + cfEsc(x.nombre) + '</span></button>';
-    });
+    const ab = cjRefAbiertasVisor.has(gr.titulo), nOk = gr.cajones.filter(cjRefCubierto).length;
+    nav += '<button onclick="cjRefToggleCarpetaVisor(this.dataset.t)" data-t="' + cfEsc(gr.titulo) + '" aria-expanded="' + ab + '" class="w-full flex items-center gap-2 min-h-[40px] px-2 rounded-lg text-left text-sm font-semibold text-slate-900 ' + (ab ? 'bg-slate-100' : 'hover:bg-slate-50') + '" title="' + cfEsc(gr.titulo) + '">' +
+      '<span class="material-symbols-outlined text-[18px] text-slate-500">' + (ab ? 'expand_more' : 'chevron_right') + '</span><span class="material-symbols-outlined text-[18px]" style="color:' + (ab ? CJ_C : '#8C96A5') + '">' + (ab ? 'folder_open' : 'folder') + '</span>' +
+      '<span class="flex-1 min-w-0 truncate">' + cfEsc(gr.titulo) + '</span>' + cjCuentaCarpeta(nOk, gr.cajones.length) + '</button>';
+    if (ab) nav += '<div class="ml-[22px] pl-2 border-l border-slate-200 mb-1">' + gr.cajones.map(x => {
+      const e = cjRefEstado(x), lleno = e[0] === 'Ficha lista' || e[0] === 'Por extensión';
+      return '<button onclick="cjRefAbrir(\'' + x.id + '\')" class="w-full text-left flex items-center gap-2 min-h-[34px] px-2 rounded-md text-sm ' + (x.id === c.id ? 'font-semibold' : 'text-slate-800 hover:bg-slate-100') + '"' + (x.id === c.id ? ' style="background:' + CJ_C_BG + ';color:' + CJ_C + '"' : '') + ' title="' + cfEsc(x.nombre + ' · ' + e[0]) + '"><span class="w-2 h-2 rounded-full shrink-0 ' + (lleno ? 'bg-emerald-600' : 'ring-[1.5px] ring-amber-600 ring-inset') + '"></span><span class="truncate">' + cfEsc(x.nombre) + '</span></button>';
+    }).join('') + '</div>';
   });
   const pos = g.cajones.findIndex(x => x.id === c.id) + 1;
-  let h = '<div class="flex flex-col lg:flex-row gap-4 items-start">' +
-    '<nav class="w-full lg:w-64 shrink-0 bg-white rounded-xl border border-slate-200 p-2 lg:max-h-[80vh] overflow-y-auto">' +
-    '<button onclick="cjRefCerrar()" class="w-full text-left flex items-center gap-1 px-2 py-2 rounded-md text-sm font-semibold text-blue-700 hover:bg-slate-100"><span class="material-symbols-outlined text-[18px]">grid_view</span>Volver a la galería</button>' + nav + '</nav>' +
+  let h = '<div class="flex flex-col lg:flex-row gap-5 items-start">' +
+    '<nav aria-label="Carpetas de documentos" class="w-full lg:w-72 shrink-0 bg-white rounded-xl border border-slate-200 p-2 lg:sticky lg:top-2 lg:max-h-[88vh] overflow-y-auto">' + nav + '</nav>' +
     '<div class="flex-1 min-w-0 flex flex-col gap-4">' +
-    '<div class="flex items-end justify-between gap-3 flex-wrap"><div><p class="text-sm text-slate-600">' + cfEsc(g.titulo || '') + (g.cajones.length > 1 ? ' › ' + pos + ' de ' + g.cajones.length + ' del grupo' : '') + '</p>' +
-    '<h2 class="text-2xl font-bold text-slate-900">' + cfEsc(c.nombre) + '</h2><p class="text-sm text-slate-600">' + cfEsc(cjDescTiempo(c)) + (c.descripcion ? ' · ' + cfEsc(c.descripcion) : '') + '</p></div>' +
+    '<div class="flex items-end justify-between gap-3 flex-wrap"><div class="min-w-0"><p class="text-xs text-slate-600 truncate">Referencias · ' + cfEsc(g.titulo || '') + (g.cajones.length > 1 ? ' · ' + pos + ' de ' + g.cajones.length : '') + '</p>' +
+    '<h2 class="text-2xl font-bold text-slate-900">' + cfEsc(c.nombre) + '</h2><p class="text-sm text-slate-600 flex gap-2 flex-wrap items-center mt-1">' + cjTagCajon(cjDescTiempo(c)) + (c.descripcion ? '<span>' + cfEsc(c.descripcion) + '</span>' : '') + '</p></div>' +
     '<div class="flex gap-2 flex-wrap">' +
-    (!cjSoloExt(c) ? '<label class="px-4 py-2.5 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer">' + (refs.length < CJ_MAX_REF ? 'Agregar ejemplo' : 'Máx. ' + CJ_MAX_REF + ' ejemplos') + '<input type="file" multiple class="hidden" ' + (refs.length < CJ_MAX_REF ? '' : 'disabled') + ' onchange="cjSubirEjemplo(\'' + c.id + '\', this.files, \'tab\'); this.value=\'\'"></label>' : '') +
-    '<button onclick="cjAbrirCajon(\'' + c.id + '\')" class="px-4 py-2.5 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-800 hover:bg-slate-50">Ajustes del documento</button>' +
-    (!cjSoloExt(c) ? '<button onclick="cjGenerarHuellaTab(\'' + c.id + '\')" ' + (refs.length ? '' : 'disabled') + ' class="px-4 py-2.5 rounded-lg bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800' + (refs.length ? '' : ' opacity-50') + '">' + (c.huella ? 'Regenerar guía' : 'Generar guía') + '</button>' : '') + '</div></div>';
+    '<button onclick="cjAbrirCajon(\'' + c.id + '\')" class="px-4 min-h-[40px] rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-800 hover:bg-slate-50">Ajustes del documento</button>' +
+    (!cjSoloExt(c) ? '<label class="px-4 min-h-[40px] flex items-center rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer">' + (refs.length < CJ_MAX_REF ? 'Agregar ejemplo' : 'Máx. ' + CJ_MAX_REF + ' ejemplos') + '<input type="file" multiple class="hidden" ' + (refs.length < CJ_MAX_REF ? '' : 'disabled') + ' onchange="cjSubirEjemplo(\'' + c.id + '\', this.files, \'tab\'); this.value=\'\'"></label>' : '') +
+    (!cjSoloExt(c) ? '<button onclick="cjGenerarHuellaTab(\'' + c.id + '\')" ' + (refs.length && !cjFichaGenerando.has(c.id) ? '' : 'disabled') + ' class="px-4 min-h-[40px] rounded-lg bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800' + (refs.length && !cjFichaGenerando.has(c.id) ? '' : ' opacity-50') + '">' + (cjFichaValida(c) ? 'Regenerar ficha' : 'Generar ficha') + '</button>' : '') + '</div></div>';
 
   if (cjSoloExt(c)) {
-    h += '<div class="bg-white rounded-xl border border-slate-200 p-6 text-sm text-slate-700">Este documento se reconoce solo porque el archivo termina en <b>.' + cfEsc(c.extensiones.join(', .')) + '</b>. La IA no lo abre ni lo lee, así que no necesita ejemplo ni guía.</div>';
+    h += '<div class="bg-white rounded-xl border border-slate-200 p-6 text-sm text-slate-700">Este documento se reconoce solo porque el archivo termina en <b>.' + cfEsc(c.extensiones.join(', .')) + '</b>. La IA no lo abre ni lo lee, así que no necesita ejemplo ni ficha.</div>';
   } else {
-    // visor + guía
-    const lineas = cjLineasGuia(c);
-    h += '<div class="flex flex-col xl:flex-row gap-4 items-start">' +
-      '<div class="w-full xl:w-auto xl:shrink-0 bg-slate-200/70 rounded-xl p-4 flex flex-col items-center gap-3">';
+    h += '<div class="flex flex-col xl:flex-row gap-5 items-start">' +
+      '<div class="w-full xl:w-auto xl:shrink-0 flex flex-col items-center gap-3">';
     if (refs.length > 1) h += '<div class="flex gap-1 flex-wrap justify-center">' + refs.map((r, i) => '<button onclick="cjRefEj=' + i + ';cjRefPag=1;cjRender()" class="px-3 py-1 rounded-md text-xs font-semibold ' + (i === cjRefEj ? 'bg-slate-900 text-white' : 'bg-white text-slate-800 border border-slate-300') + '">Ejemplo ' + (i + 1) + '</button>').join('') + '</div>';
     if (ej) {
-      h += '<div id="cj-visor" data-path="' + cfEsc(ej.path) + '" data-nombre="' + cfEsc(ej.nombre_original || '') + '" class="relative w-full xl:w-[560px] min-h-[300px] flex items-center justify-center text-sm text-slate-600">Abriendo…</div>' +
-        '<div class="flex items-center gap-2 flex-wrap justify-center text-sm text-slate-700"><span class="font-medium truncate max-w-[260px]" title="' + cfEsc(ej.nombre_original || '') + '">' + cfEsc(ej.nombre_original || '') + '</span>' +
+      h += '<div id="cj-visor" data-path="' + cfEsc(ej.path) + '" data-nombre="' + cfEsc(ej.nombre_original || '') + '" class="relative w-full xl:w-[520px] min-h-[300px] flex items-center justify-center text-sm text-slate-600 bg-white rounded border border-slate-200">Abriendo…</div>' +
+        '<div class="flex items-center gap-2 flex-wrap justify-center text-sm text-slate-700 w-full xl:w-[520px]"><span class="truncate max-w-[260px] text-xs text-slate-600" title="' + cfEsc(ej.nombre_original || '') + '">' + cfEsc(ej.nombre_original || '') + '</span>' +
         '<span id="cj-visor-pag"></span>' +
-        '<button onclick="cjVerEjemplo(\'' + c.id + '\',' + cjRefEj + ')" class="px-2 py-1 rounded-md border border-slate-300 bg-white text-xs font-semibold">Abrir</button>' +
+        '<button onclick="cjVerEjemplo(\'' + c.id + '\',' + cjRefEj + ')" class="px-2 py-1 rounded-md border border-slate-300 bg-white text-xs font-semibold">Abrir original</button>' +
         '<button onclick="cjQuitarEjemplo(\'' + c.id + '\',' + cjRefEj + ',\'tab\')" class="px-2 py-1 rounded-md border border-rose-200 bg-white text-xs font-semibold text-rose-700">Quitar</button></div>';
     } else {
-      h += '<label ondragover="event.preventDefault()" ondrop="cjDropRef(event,\'' + c.id + '\',\'tab\')" class="w-full xl:w-[560px] h-[420px] rounded-lg border-2 border-dashed border-slate-400 bg-white flex flex-col items-center justify-center gap-1 cursor-pointer text-slate-700"><b>Suelta aquí un ejemplo real</b><span class="text-sm text-slate-600">PDF, imagen, Excel o CSV</span><input type="file" multiple class="hidden" onchange="cjSubirEjemplo(\'' + c.id + '\', this.files, \'tab\'); this.value=\'\'"></label>';
+      h += '<label ondragover="event.preventDefault()" ondrop="cjDropRef(event,\'' + c.id + '\',\'tab\')" class="w-full xl:w-[520px] h-[420px] rounded-lg border-2 border-dashed border-slate-400 bg-white flex flex-col items-center justify-center gap-1 cursor-pointer text-slate-700"><b>Suelta aquí un ejemplo real</b><span class="text-sm text-slate-600">PDF, imagen, Excel o CSV</span><input type="file" multiple class="hidden" onchange="cjSubirEjemplo(\'' + c.id + '\', this.files, \'tab\'); this.value=\'\'"></label>';
     }
-    h += '</div>';
-    // guía
-    h += '<div class="flex-1 min-w-0 w-full bg-white rounded-xl border border-slate-200 p-5 flex flex-col gap-1">' +
-      '<div class="flex items-center justify-between gap-2"><p class="font-semibold text-slate-900">Lo que la IA busca en este documento</p><span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ' + est[1] + '">' + est[0] + '</span></div>';
-    if (cjRefEditGuia) {
-      h += '<textarea id="cj-g-' + c.id + '" rows="10" class="mt-2 w-full rounded-lg border border-slate-300 p-2 text-sm font-mono">' + cfEsc(c.huella || '') + '</textarea>';
-    } else if (lineas.length) {
-      h += '<p class="text-sm text-slate-600 mb-1">Los números marcan en qué parte de la hoja está cada dato (aproximado).</p>' +
-        '<div id="cj-guia-lista">' + lineas.map((l, i) => '<div class="flex gap-3 py-2.5 border-b border-slate-100 text-sm text-slate-800"><span data-guia="' + i + '" class="w-6 h-6 rounded-full bg-slate-100 text-slate-600 text-[11px] font-bold flex items-center justify-center shrink-0">·</span><span>' + cfEsc(l) + '</span></div>').join('') + '</div>';
-    } else {
-      h += '<p class="text-sm text-slate-600 py-3">' + (refs.length ? 'Todavía no hay guía. Presiona «Generar guía» y la IA la escribe leyendo el ejemplo.' : 'Sube un ejemplo y la IA escribirá la guía sola.') + '</p>';
-    }
-    h += '<div class="flex gap-2 mt-2 flex-wrap">' + (cjRefEditGuia
-      ? '<button onclick="cjGuardarGuiaTab(\'' + c.id + '\').then(()=>{cjRefEditGuia=false;cjRender()})" class="px-3 py-2 rounded-lg bg-blue-700 text-white text-sm font-semibold">Guardar guía</button><button onclick="cjRefEditGuia=false;cjRender()" class="px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold">Cancelar</button>'
-      : '<button onclick="cjRefEditGuia=true;cjRender()" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-800 hover:bg-slate-50">Corregir la guía a mano</button>') +
-      '<span id="cj-g-st-' + c.id + '" class="text-xs text-slate-600 self-center">' + (c.huella_generada_en ? 'Generada ' + cjFechaCorta(c.huella_generada_en.slice(0, 10)) : '') + '</span></div>' +
-      '<label class="text-sm font-semibold text-slate-900 mt-4">Indicaciones fijas<textarea id="cj-n-' + c.id + '" rows="3" class="mt-1.5 w-full rounded-lg border border-slate-300 p-2 text-sm font-normal" placeholder="Ej. El periodo es el año de la fecha de consulta">' + cfEsc(c.notas_ia || '') + '</textarea></label>' +
-      '<div><button onclick="cjGuardarGuiaTab(\'' + c.id + '\')" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-800 hover:bg-slate-50">Guardar indicaciones</button></div></div></div>';
+    h += '</div>' + cjHtmlFicha(c) + '</div>';
   }
-  // mismo grupo
   const otros = g.cajones.filter(x => x.id !== c.id);
-  if (otros.length) h += '<div class="flex gap-3 items-center flex-wrap"><span class="text-sm font-semibold text-slate-600">Del mismo grupo:</span>' + otros.map(x => '<button onclick="cjRefAbrir(\'' + x.id + '\')" class="flex items-center gap-2 px-3 py-2 rounded-lg bg-white border border-slate-200 text-sm text-slate-800 hover:bg-slate-50">' + cfEsc(x.nombre) + (cjEsOpcionalEnAlgo(x) ? ' <span class="text-[11px] text-slate-600">(opcional)</span>' : '') + '</button>').join('') + '</div>';
+  if (otros.length) h += '<div class="flex gap-3 items-center flex-wrap"><span class="text-sm font-semibold text-slate-600">En la misma carpeta:</span>' + otros.map(x => '<button onclick="cjRefAbrir(\'' + x.id + '\')" class="flex items-center gap-2 px-3 py-2 rounded-lg bg-white border border-slate-200 text-sm text-slate-800 hover:bg-slate-50">' + cfEsc(x.nombre) + (cjEsOpcionalEnAlgo(x) ? ' <span class="text-[11px] text-slate-600">(opcional)</span>' : '') + '</button>').join('') + '</div>';
   h += '</div></div>';
   setTimeout(cjPintarVisor, 0);
   return h;
@@ -49477,7 +49525,7 @@ async function cjPintarVisor() {
       el.innerHTML = ''; el.className = 'relative bg-white shadow rounded'; el.style.width = vp.width + 'px'; el.appendChild(cv);
       const pg = document.getElementById('cj-visor-pag');
       if (pg && doc.numPages > 1) pg.innerHTML = '<span class="inline-flex items-center gap-1"><button onclick="cjRefPag--;cjPintarVisor()" ' + (cjRefPag <= 1 ? 'disabled' : '') + ' class="px-2 py-0.5 rounded border border-slate-300 bg-white" aria-label="Hoja anterior">‹</button>Hoja ' + cjRefPag + ' de ' + doc.numPages + '<button onclick="cjRefPag++;cjPintarVisor()" ' + (cjRefPag >= doc.numPages ? 'disabled' : '') + ' class="px-2 py-0.5 rounded border border-slate-300 bg-white" aria-label="Hoja siguiente">›</button></span>';
-      await cjMarcarGuia(pag, vp, el, c);
+      await (cjFichaValida(c) ? cjMarcarFicha(pag, vp, el, c) : cjMarcarGuia(pag, vp, el, c));
       return;
     }
     if (CJ_EXT_IMG.indexOf(ext) >= 0) { el.className = 'relative'; el.innerHTML = '<img src="' + url + '" alt="" class="max-w-full xl:max-w-[560px] bg-white rounded shadow">'; return; }
@@ -49532,6 +49580,37 @@ async function cjMarcarGuia(pag, vp, el, c) {
   });
 }
 
+// Marca en la hoja cada dato de la ficha (busca el valor y, si no, la etiqueta) con su letra fija.
+async function cjMarcarFicha(pag, vp, el, c) {
+  const ds = cjFichaDatos(c).filter(d => d.letra);
+  let items = [];
+  try { items = (await pag.getTextContent()).items.filter(it => it.str && it.str.trim()); } catch (e) { items = []; }
+  const norm = t => cjNorm(String(t)).replace(/\s+/g, ' ').trim();
+  const its = items.map(it => ({ it: it, n: norm(it.str) })).filter(x => x.n.length >= 2);
+  const buscar = txt => {
+    const nf = norm(txt || '').replace(/[.…:]+$/, ''); if (nf.length < 3) return null;
+    const pref = nf.slice(0, 22);
+    return its.find(x => x.n.indexOf(pref) >= 0) || its.find(x => x.n.length >= 6 && nf.indexOf(x.n) === 0) || null;
+  };
+  const usados = new Set();
+  ds.forEach(d => {
+    let hall = null;
+    for (const t of [d.valor, d.texto]) { const r = buscar(t); if (r && !usados.has(r)) { hall = r; break; } }
+    const st = document.querySelector('[data-ficha-st="' + d.i + '"]');
+    if (!hall) { if (st) st.textContent = its.length ? 'No se encontró en esta hoja del ejemplo.' : 'El ejemplo no tiene texto seleccionable: no se puede marcar.'; return; }
+    usados.add(hall);
+    const t = hall.it.transform, alto = Math.hypot(t[2], t[3]) || 10;
+    const r = vp.convertToViewportRectangle([t[4], t[5] - 2, t[4] + hall.it.width, t[5] + alto]);
+    const x = Math.min(r[0], r[2]), y = Math.min(r[1], r[3]), w = Math.abs(r[2] - r[0]), hh = Math.abs(r[3] - r[1]);
+    const caja = document.createElement('div');
+    caja.style.cssText = 'position:absolute;left:' + (x - 3) + 'px;top:' + (y - 3) + 'px;width:' + (w + 6) + 'px;height:' + (hh + 6) + 'px;border:2px solid #1d4ed8;border-radius:4px;background:rgba(29,78,216,.08);pointer-events:none';
+    const n = document.createElement('span');
+    n.textContent = d.letra;
+    n.style.cssText = 'position:absolute;left:' + (x - 13) + 'px;top:' + (y - 13) + 'px;width:20px;height:20px;border-radius:50%;background:#1d4ed8;color:#fff;font:700 11px/20px Inter,system-ui,sans-serif;text-align:center;pointer-events:none';
+    el.appendChild(caja); el.appendChild(n);
+    if (st) st.textContent = '';
+  });
+}
 async function cjGuardarGuiaTab(id) {
   const g = document.getElementById('cj-g-' + id), n = document.getElementById('cj-n-' + id);
   const datos = { huella: g ? (g.value.trim() || null) : undefined, notas_ia: n ? (n.value.trim() || null) : undefined };
@@ -49543,18 +49622,20 @@ async function cjGuardarGuiaTab(id) {
 }
 async function cjGenerarHuellaTab(id) {
   cjAbiertos['ref_' + id] = true;
-  if (cjTab === 'referencias') cjRender();
-  const st = document.getElementById('cj-g-st-' + id); if (st) st.textContent = 'La IA está leyendo los ejemplos…';
   // Guardar antes las indicaciones que se hayan escrito, para que la IA las tome en cuenta.
   const n = document.getElementById('cj-n-' + id);
-  if (n) { const v = n.value.trim() || null; await sb.from('cj_cajones').update({ notas_ia: v }).eq('id', id); const c0 = cjCajones.find(x => x.id === id); if (c0) c0.notas_ia = v; }
+  const v = n ? (n.value.trim() || null) : undefined;
+  cjFichaGenerando.add(id); delete cjFichaError[id];
+  if (cjTab === 'referencias') cjRender();
+  if (v !== undefined) { await sb.from('cj_cajones').update({ notas_ia: v }).eq('id', id); const c0 = cjCajones.find(x => x.id === id); if (c0) c0.notas_ia = v; }
   try {
-    const { data, error } = await sb.functions.invoke('clasificar-cajon', { body: { modo: 'huella', cajonId: id } });
+    const { data, error } = await sb.functions.invoke('clasificar-cajon', { body: { modo: 'ficha', cajonId: id } });
     if (error || !data || data.error) throw new Error((data && data.error) || (error && error.message) || 'sin respuesta');
-    const c = cjCajones.find(x => x.id === id); if (c) { c.huella = data.huella; c.huella_generada_en = new Date().toISOString(); }
+    const c = cjCajones.find(x => x.id === id); if (c) { const t = new Date().toISOString(); c.huella = data.huella; c.huella_generada_en = t; c.ficha = data.ficha; c.ficha_generada_en = t; c.ficha_modelo = data.modelo; }
+    cjFichaGenerando.delete(id);
     if (cjTab === 'referencias') cjRender();
-    mostrarNotificacionBreve('Guía lista. Revísala.');
-  } catch (e) { const st2 = document.getElementById('cj-g-st-' + id); if (st2) st2.textContent = 'No se pudo generar: ' + e.message; }
+    mostrarNotificacionBreve('Ficha lista. Revísala.');
+  } catch (e) { cjFichaGenerando.delete(id); cjFichaError[id] = e.message; if (cjTab === 'referencias') cjRender(); }
 }
 
 // Prueba: sube a cajones/pruebas/, pregunta a reglas + IA, muestra el resultado y borra el archivo.
@@ -49608,10 +49689,10 @@ async function cjProbarClasificacion(files) {
 async function cjGenerarHuella(id) {
   const st = document.getElementById('cj-c-huella-st'); if (st) st.textContent = 'La IA está leyendo la referencia…';
   try {
-    const { data, error } = await sb.functions.invoke('clasificar-cajon', { body: { modo: 'huella', cajonId: id } });
+    const { data, error } = await sb.functions.invoke('clasificar-cajon', { body: { modo: 'ficha', cajonId: id } });
     if (error || !data || data.error) throw new Error((data && data.error) || (error && error.message) || 'sin respuesta');
     const ta = document.getElementById('cj-c-huella'); if (ta) ta.value = data.huella;
-    const c = cjCajones.find(x => x.id === id); if (c) { c.huella = data.huella; c.huella_generada_en = new Date().toISOString(); }
+    const c = cjCajones.find(x => x.id === id); if (c) { const t = new Date().toISOString(); c.huella = data.huella; c.huella_generada_en = t; c.ficha = data.ficha; c.ficha_generada_en = t; c.ficha_modelo = data.modelo; }
     if (st) st.textContent = 'Guía generada. Revísala y guarda si la corriges.';
   } catch (e) { if (st) st.textContent = 'No se pudo generar: ' + e.message; }
 }
