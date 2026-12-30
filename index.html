@@ -4947,6 +4947,8 @@ h2.font-headline.text-4xl{font-size:clamp(2.1rem,1.2rem + 2.2vw,2.9rem)!importan
                 <div id="cfb-modo"></div>
               </div>
               <div class="flex items-center gap-2 flex-wrap">
+                <button onclick="calTabAbrir()" class="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-surface-container-high text-on-surface font-label text-sm font-semibold hover:bg-surface-container-highest transition-colors"><span class="material-symbols-outlined text-[18px]">event_available</span>Calendarios del año</button>
+                <button data-fcperm="facturacion.banco.editar" onclick="calSubAbrir()" class="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-surface-container-high text-on-surface font-label text-sm font-semibold hover:bg-surface-container-highest transition-colors"><span class="material-symbols-outlined text-[18px]">drive_folder_upload</span>Subir calendarios</button>
                 <button data-fcperm="facturacion.banco.editar" onclick="cfAbrirImportacion()" class="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-surface-container-high text-on-surface font-label text-sm font-semibold hover:bg-surface-container-highest transition-colors"><span class="material-symbols-outlined text-[18px]">upload_file</span>Importar desde Excel</button>
                 <button data-fcperm="facturacion.banco.editar" onclick="abrirBancoCliente(null)" class="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary text-on-primary font-label text-sm font-semibold hover:bg-primary-container hover:text-on-primary-container transition-colors"><span class="material-symbols-outlined text-[18px]">add</span>Nuevo cliente</button>
               </div>
@@ -7540,6 +7542,12 @@ h2.font-headline.text-4xl{font-size:clamp(2.1rem,1.2rem + 2.2vw,2.9rem)!importan
   </div>
 </div>
 
+<div id="modal-cal-subir" class="hidden fixed inset-0 bg-black/50 z-[120] flex items-start justify-center overflow-y-auto" onclick="if(event.target===this)calSubCerrar()" role="dialog" aria-modal="true" aria-label="Subir calendarios" style="padding:16px 8px">
+  <div class="relative bg-surface-container-lowest rounded-3xl shadow-lg w-full my-auto overflow-hidden" style="max-width:min(1040px,98vw)"><div id="cal-sub-contenido"></div></div>
+</div>
+<div id="modal-cal-tablero" class="hidden fixed inset-0 bg-black/50 z-[119] flex items-start justify-center overflow-y-auto" onclick="if(event.target===this)calTabCerrar()" role="dialog" aria-modal="true" aria-label="Calendarios del año" style="padding:16px 8px">
+  <div class="relative bg-surface-container-lowest rounded-3xl shadow-lg w-full my-auto overflow-hidden" style="max-width:min(1100px,98vw)"><div id="cal-tab-contenido"></div></div>
+</div>
 <div id="modal-cf-ecenv" class="hidden fixed inset-0 bg-black/50 z-[125] flex items-start justify-center overflow-y-auto" onclick="if(event.target===this)cfevCerrar()" role="dialog" aria-modal="true" aria-label="Enviar estado de cuenta" style="padding:16px 8px">
   <div class="relative bg-surface-container-lowest rounded-3xl shadow-lg w-full my-auto overflow-hidden" style="max-width:min(900px,98vw)">
     <div id="cfev-contenido"></div>
@@ -27552,7 +27560,7 @@ function cfHtmlCalendarioServicios(modo) {
   const pendientes = cfForm.calendarioPendientes || [];
   const filaArchivo = (a, idx) => '<div class="flex items-center justify-between gap-3 rounded-xl bg-surface-container-lowest ring-1 ring-outline-variant/30 px-4 py-3">' +
     '<div class="flex items-center gap-2 min-w-0">' + iconoTipoArchivo(a.nombre_original, a.path) +
-    '<span class="text-sm text-on-surface min-w-0 break-words">' + cfEsc(a.nombre_original || 'Calendario de servicios') + '</span></div>' +
+    '<span class="text-sm text-on-surface min-w-0 break-words">' + cfEsc(a.nombre_original || 'Calendario de servicios') + '</span>' + calEtiquetasHtml(a) + '</div>' +
     '<div class="flex items-center gap-1 shrink-0">' +
       '<button type="button" onclick="cfVerCalendarioServicios(' + idx + ')" title="Ver" aria-label="Ver" class="p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high"><span class="material-symbols-outlined text-[18px]">visibility</span></button>' +
       '<button type="button" onclick="cfDescargarCalendarioServicios(' + idx + ')" title="Descargar" aria-label="Descargar" class="p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high"><span class="material-symbols-outlined text-[18px]">download</span></button>' +
@@ -27574,6 +27582,330 @@ function cfHtmlCalendarioServicios(modo) {
   return cfPanel('calendar_month', 'Calendario de servicios', cuerpo,
     { sub: 'Los documentos con las fechas de cada servicio de este cliente -- puedes subir varios (por ejemplo, uno por cada calendario o sede). No es lo mismo que el "Calendario físico" de arriba (eso solo dice si lo maneja en papel).' });
 }
+// ============================================================
+// CALENDARIOS: subida masiva (opción A) y tablero del año (opción C) · 2026-12-30
+// «Subir calendarios» recibe una carpeta o muchos archivos a la vez. Del nombre de cada archivo («CALENDARIO- NICRO.jpeg»)
+// quita «CALENDARIO» y el año y lo compara con el nombre de cada cliente y de cada sede. Muestra una tabla para revisar:
+// verde = reconocido, amarillo = confirmar (parecido, o el cliente tiene varias sedes), rojo = sin cliente. Al subir,
+// cada archivo se agrega a la ficha del cliente (calendario_servicios) con su año y sede; en modo «reemplazar», los
+// calendarios que ya tenía esa misma sede o cliente NO se borran: quedan marcados como «anterior».
+// «Calendarios del año» dice, para el año elegido, quién ya tiene su calendario nuevo y quién falta.
+// ============================================================
+const CAL_EXT = /\.(jpe?g|png|webp|gif|heic|pdf)$/i;
+const CAL_STOP = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'y', 'e', 'sa', 's', 'a', 'c', 'v', 'cv', 'de cv', 'rl', 'srl', 'sapi', 'sab', 'sc', 'cl', 'mexico']);
+let CALS = null;
+function calAnioPorDefecto() { const d = new Date(); return d.getMonth() >= 10 ? d.getFullYear() + 1 : d.getFullYear(); }
+function calAnioDe(e) { if (e && e.anio) return Number(e.anio); const t = e && e.subido_en ? new Date(e.subido_en) : null; return t && !isNaN(t) ? t.getFullYear() : null; }
+function calLista(c) { const v = c && c.calendario_servicios; return Array.isArray(v) ? v : (v ? [v] : []); }
+function calEtiquetasHtml(a) {
+  const ch = (t, bg, fg) => '<span class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-label font-bold" style="background:' + bg + ';color:' + fg + '">' + cfEsc(t) + '</span>';
+  const y = calAnioDe(a);
+  return (y ? ch(String(y), '#e8f2f4', '#0f4c5c') : '') + (a.sede ? ch(a.sede, '#eef2f4', '#3c4b52') : '') + (a.anterior ? ch('Anterior', '#f3e8d5', '#7a4a00') : '');
+}
+function calTokens(t) {
+  return cfNormalizar(t).replace(/[^a-z0-9ñ]+/g, ' ').split(' ').filter(x => x && !CAL_STOP.has(x));
+}
+function calBaseNombre(nombre) {
+  let b = String(nombre || '').replace(/\.[^.]+$/, '');
+  b = b.replace(/^\s*calendarios?\b[\s\-_:.]*/i, '').replace(/\b(19|20)\d{2}\b/g, ' ').replace(/\bcalendarios?\b/ig, ' ');
+  return b.trim();
+}
+function calLev(a, b) {
+  if (a === b) return 0; if (Math.abs(a.length - b.length) > 1) return 2;
+  const m = a.length, n = b.length, d = Array.from({ length: m + 1 }, (_, i) => [i].concat(Array(n).fill(0)));
+  for (let j = 1; j <= n; j++) d[0][j] = j;
+  for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[m][n];
+}
+function calTokIgual(a, b) { return a === b || (a.length >= 3 && b.length >= 3 && !/^\d+$/.test(a) && !/^\d+$/.test(b) && calLev(a, b) <= 1); }
+function calTokensCand(t) {
+  const tk = calTokens(t);
+  // Siglas de 2 a 4 palabras seguidas: «San Miguel Allende» → «sma».
+  const out = tk.slice();
+  for (let n = 2; n <= 4; n++) for (let i = 0; i + n <= tk.length; i++) { const w = tk.slice(i, i + n); if (w.every(x => !/^\d+$/.test(x))) out.push(w.map(x => x[0]).join('')); }
+  return out;
+}
+function calCandidatos() {
+  const out = [];
+  (clientesEnvioCache || []).forEach(c => {
+    const nom = c.nombre_comercial || c.razon_social || 'Cliente';
+    const sedes = cfSedesDe(c.id).filter(sd => sd.activa !== false);
+    const base = calTokensCand(nom).concat(calTokensCand(c.razon_social));
+    out.push({ key: c.id, cliente: c, sede: null, etq: nom, tokens: Array.from(new Set(base)), nSedes: sedes.length, largo: calTokens(nom).length || 1 });
+    sedes.forEach(sd => {
+      const sn = [sd.nombre_pcs, sd.ciudad].filter(Boolean).join(' ');
+      if (!sn.trim()) return;
+      out.push({ key: c.id + '|' + sd.id, cliente: c, sede: sd, etq: nom + ' · ' + (sd.nombre_pcs || sd.ciudad), tokens: Array.from(new Set(calTokensCand(nom).concat(calTokensCand(sn)))), nSedes: sedes.length, largo: (calTokens(sn).length || 1) });
+    });
+  });
+  return out;
+}
+// Puntaje: qué parte de las palabras del archivo aparece en el candidato (exacta = 1, con una letra distinta = 0.9).
+// Los números («PETSA 2») solo desempatan. Un poco extra si el candidato no tiene palabras de sobra.
+function calPuntaje(tb, cand) {
+  const txt = tb.filter(t => !/^\d+$/.test(t)), nums = tb.filter(t => /^\d+$/.test(t));
+  if (!txt.length) return 0;
+  const usados = new Set(); let hits = 0, nHits = 0;
+  txt.forEach(t => {
+    let j = cand.tokens.findIndex((x, k) => !usados.has(k) && x === t);
+    let w = 1;
+    if (j < 0) { j = cand.tokens.findIndex((x, k) => !usados.has(k) && calTokIgual(t, x)); w = 0.9; }
+    if (j >= 0) { usados.add(j); hits += w; nHits++; }
+  });
+  let p = hits / txt.length;
+  nums.forEach(n => { if (cand.tokens.indexOf(n) >= 0) p += 0.02; });
+  return p + 0.02 * Math.min(1, nHits / cand.largo);
+}
+function calEmparejar(nombre, cands) {
+  const tb = calTokens(calBaseNombre(nombre));
+  const res = cands.map(c => ({ c: c, p: calPuntaje(tb, c) })).filter(r => r.p > 0.3).sort((a, b) => b.p - a.p);
+  let best = res[0];
+  // Si gana el cliente pero una de sus sedes queda casi igual, se prefiere la sede.
+  if (best && !best.c.sede) { const sd = res.find(r => r.c.sede && r.c.cliente.id === best.c.cliente.id && r.p >= best.p - 0.03); if (sd) best = sd; }
+  const rival = best ? res.find(r => r !== best && !(r.c.cliente.id === best.c.cliente.id && !r.c.sede && best.c.sede)) : null;
+  let estado = 'no', motivo = 'No se reconoce el nombre';
+  if (best && best.p >= 0.85 && !(rival && rival.p >= best.p - 0.009)) {
+    estado = 'ok'; motivo = best.c.sede ? 'Sede reconocida' : 'Cliente reconocido';
+    if (!best.c.sede && best.c.nSedes >= 2) { estado = 'duda'; motivo = 'Tiene ' + best.c.nSedes + ' sedes: ¿a cuál va?'; }
+    else if (best.p < 0.99) motivo += ' (nombre parecido)';
+  } else if (best && best.p >= 0.5) { estado = 'duda'; motivo = rival && rival.p >= best.p - 0.009 ? 'Hay varios parecidos' : 'Nombre parecido'; }
+  let ops = [];
+  if (best) ops.push(best.c);
+  res.slice(0, 6).forEach(r => { if (ops.indexOf(r.c) < 0) ops.push(r.c); });
+  if (best) cands.filter(c => c.cliente.id === best.c.cliente.id).forEach(c => { if (ops.indexOf(c) < 0) ops.push(c); });
+  return { estado: estado, motivo: motivo, sel: estado === 'ok' ? best.c.key : '', ops: ops.map(c => c.key) };
+}
+function calSubAbrir() {
+  if (!fcPuede('facturacion.banco.editar')) { fcsExige('facturacion.banco.editar', 'subir calendarios'); return; }
+  CALS = { etapa: 1, filas: [], modo: 'reemplazar', anio: calAnioPorDefecto(), subiendo: false, hechos: 0, errores: [], saltadosExt: [] };
+  cfSimEl('modal-cal-subir').classList.remove('hidden');
+  calSubPintar();
+}
+function calSubCerrar() {
+  if (CALS && CALS.subiendo) return;
+  if (CALS) CALS.filas.forEach(f => { if (f.url) { try { URL.revokeObjectURL(f.url); } catch (_) { /* nada */ } } });
+  cfSimEl('modal-cal-subir').classList.add('hidden');
+  if (CALS && CALS.etapa === 3 && !cfSimEl('modal-cal-tablero').classList.contains('hidden')) calTabPintar();
+  CALS = null;
+}
+async function calLeerEntrada(entry, out) {
+  if (!entry) return;
+  if (entry.isFile) { await new Promise(res => entry.file(f => { out.push(f); res(); }, () => res())); return; }
+  if (entry.isDirectory) {
+    const rd = entry.createReader();
+    let lote;
+    do { lote = await new Promise(res => rd.readEntries(r => res(r), () => res([]))); for (const e of lote) await calLeerEntrada(e, out); } while (lote.length);
+  }
+}
+async function calSubSoltar(ev) {
+  ev.preventDefault();
+  const dt = ev.dataTransfer; if (!dt) return;
+  const files = [];
+  const items = dt.items ? Array.from(dt.items) : [];
+  if (items.length && items[0].webkitGetAsEntry) { for (const it of items) await calLeerEntrada(it.webkitGetAsEntry(), files); }
+  else Array.from(dt.files || []).forEach(f => files.push(f));
+  calSubAgregar(files);
+}
+function calSubElegir(input) { const f = Array.from(input.files || []); input.value = ''; calSubAgregar(f); }
+function calSubAgregar(files) {
+  if (!CALS) return;
+  const cands = calCandidatos();
+  const validos = files.filter(f => CAL_EXT.test(f.name));
+  CALS.saltadosExt = CALS.saltadosExt.concat(files.filter(f => !CAL_EXT.test(f.name) && !/^\./.test(f.name)).map(f => f.name));
+  if (!validos.length) { coreAviso('No encontré calendarios en lo que soltaste. Se aceptan imágenes (JPG, PNG) y PDF.' + (CALS.saltadosExt.length ? '\n\nArchivos que no se pueden usar: ' + CALS.saltadosExt.slice(0, 8).join(', ') : ''), 'aviso'); calSubPintar(); return; }
+  validos.forEach(f => {
+    const m = calEmparejar(f.name, cands);
+    CALS.filas.push({ file: f, nombre: f.name, url: /^image\//.test(f.type) ? URL.createObjectURL(f) : '', estado: m.estado, motivo: m.motivo, sel: m.sel, ops: m.ops, saltar: false, resultado: '' });
+  });
+  CALS.cands = cands;
+  CALS.etapa = 2;
+  calSubPintar();
+}
+function calCandPorKey(k) { return (CALS && CALS.cands || []).find(c => c.key === k) || null; }
+function calSubElegirFila(i, v) {
+  const f = CALS.filas[i]; if (!f) return;
+  if (v === '__saltar') { f.saltar = true; f.sel = ''; } else { f.saltar = false; f.sel = v; }
+  calSubPintar();
+}
+function calFilaLista(f) { return f.saltar || !!f.sel; }
+function calSubPintar() {
+  const x = CALS; if (!x) return;
+  const cab = '<div class="flex items-center gap-3 px-5 py-3.5" style="background:#0f4c5c;color:#fff"><span class="material-symbols-outlined text-[22px]">calendar_month</span>' +
+    '<span class="font-headline text-lg font-semibold">Subir calendarios</span><span class="rounded-full px-3 py-1 text-xs font-semibold" style="background:rgba(255,255,255,.16)">' + ['Paso 1 de 3 · elegir archivos', 'Paso 2 de 3 · revisar', 'Listo'][x.etapa - 1] + '</span><span class="flex-1"></span>' +
+    '<button type="button" onclick="calSubCerrar()" aria-label="Cerrar" class="p-1 rounded-lg hover:bg-white/10"' + (x.subiendo ? ' disabled' : '') + '><span class="material-symbols-outlined text-[22px]">close</span></button></div>';
+  let cuerpo = '', pie = '';
+  if (x.etapa === 1) {
+    cuerpo = '<div class="p-6 flex flex-col gap-4">' +
+      '<div ondragover="event.preventDefault();this.style.background=\'#e3f0f2\'" ondragleave="this.style.background=\'#f4f9fa\'" ondrop="this.style.background=\'#f4f9fa\';calSubSoltar(event)" class="rounded-2xl flex flex-col items-center gap-2 text-center px-5 py-12" style="border:2px dashed #9fb7be;background:#f4f9fa;color:#0f4c5c">' +
+      '<span class="material-symbols-outlined text-[48px]">drive_folder_upload</span><div class="font-headline text-xl font-semibold">Arrastra aquí la carpeta de calendarios</div>' +
+      '<div class="text-sm text-on-surface-variant">También puedes soltar varios archivos. Se aceptan JPG, PNG y PDF.</div>' +
+      '<div class="flex flex-wrap gap-2 justify-center mt-2">' +
+      '<label class="cursor-pointer inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-white text-sm font-label font-semibold" style="background:#0f4c5c"><span class="material-symbols-outlined text-[18px]">folder_open</span>Elegir carpeta<input type="file" class="hidden" webkitdirectory directory multiple onchange="calSubElegir(this)"></label>' +
+      '<label class="cursor-pointer inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-surface-container-high text-sm font-label font-semibold hover:bg-surface-container-highest"><span class="material-symbols-outlined text-[18px]">add_photo_alternate</span>Elegir archivos<input type="file" class="hidden" multiple accept="image/*,application/pdf" onchange="calSubElegir(this)"></label></div></div>' +
+      '<div class="grid gap-3" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">' +
+      ['<b>1. Lee el nombre</b><br>Quita «CALENDARIO» y el año, y lo compara con cada cliente y cada sede.', '<b>2. Tú revisas</b><br>Solo corriges los que salgan en amarillo o en rojo.', '<b>3. Un clic</b><br>Se suben todos. El calendario anterior no se borra: queda como «anterior».']
+        .map(t => '<div class="rounded-xl bg-surface-container-low px-4 py-3 text-sm leading-relaxed text-on-surface-variant">' + t.replace('<b>', '<b style="color:#0f4c5c">') + '</div>').join('') + '</div></div>';
+  } else if (x.etapa === 2) {
+    const n = { ok: 0, duda: 0, no: 0 }; x.filas.forEach(f => { if (f.saltar) return; if (f.estado === 'ok' || f.sel) n.ok++; else n[f.estado]++; });
+    const nSubir = x.filas.filter(f => !f.saltar && f.sel).length;
+    const pend = x.filas.filter(f => !calFilaLista(f)).length;
+    const chip = (t, bg, fg) => '<span class="rounded-full px-3 py-1 text-xs font-semibold" style="background:' + bg + ';color:' + fg + '">' + t + '</span>';
+    const btnModo = (k, t) => '<button type="button" onclick="CALS.modo=\'' + k + '\';calSubPintar()" class="rounded-full px-3 py-1 text-xs font-semibold border" style="border-color:#0f4c5c;background:' + (x.modo === k ? '#0f4c5c' : '#fff') + ';color:' + (x.modo === k ? '#fff' : '#0f4c5c') + '"' + (x.subiendo ? ' disabled' : '') + '>' + t + '</button>';
+    const anios = [x.anio - 1, x.anio, x.anio + 1].filter((v, i, a) => a.indexOf(v) === i);
+    const barra = '<div class="flex flex-wrap items-center gap-2 px-5 py-3 border-b border-outline-variant/30">' +
+      chip(n.ok + ' listos', '#e3f1ea', '#155c38') + chip(n.duda + ' por confirmar', '#fff1db', '#7a4a00') + chip(n.no + ' sin cliente', '#fde8e6', '#8f1d14') +
+      '<span class="flex-1"></span><label class="text-xs text-on-surface-variant flex items-center gap-1">Año <select class="rounded-lg border border-outline-variant/60 bg-surface-container-lowest px-2 py-1 text-xs" onchange="CALS.anio=Number(this.value)"' + (x.subiendo ? ' disabled' : '') + '>' + anios.map(a => '<option' + (a === x.anio ? ' selected' : '') + '>' + a + '</option>').join('') + '</select></label>' +
+      '<span class="text-xs text-on-surface-variant ml-2">Si ya tiene uno:</span>' + btnModo('reemplazar', 'Reemplazar (el anterior se guarda)') + btnModo('agregar', 'Agregar uno más') + '</div>';
+    const filas = x.filas.map((f, i) => {
+      const c = f.sel ? calCandPorKey(f.sel) : null;
+      const lista = calFilaLista(f);
+      const fondo = f.saltar ? '#f7f8f9' : (f.estado === 'ok' || f.sel ? '#fff' : (f.estado === 'duda' ? '#fffaf0' : '#fff5f4'));
+      const thumb = f.url ? '<img src="' + f.url + '" alt="" class="w-14 h-11 object-cover rounded border border-outline-variant/40">' : '<span class="w-14 h-11 rounded border flex items-center justify-center text-[10px] font-bold" style="border-color:#f0b7b0;color:#b42318">PDF</span>';
+      let selHtml;
+      if (f.estado === 'ok' && !f.cambiar) selHtml = '<div class="text-sm font-semibold">' + cfEsc(c ? c.etq : '') + '</div><button type="button" class="text-xs text-primary font-semibold" onclick="CALS.filas[' + i + '].cambiar=true;calSubPintar()"' + (x.subiendo ? ' disabled' : '') + '>Cambiar</button>';
+      else {
+        const ops = (f.ops || []).map(calCandPorKey).filter(Boolean);
+        const todos = (x.cands || []).filter(cd => ops.indexOf(cd) < 0).sort((a, b) => a.etq.localeCompare(b.etq, 'es'));
+        selHtml = '<select aria-label="Cliente para ' + cfEsc(f.nombre) + '" class="w-full rounded-lg border px-2 py-1.5 text-sm bg-surface-container-lowest" style="border-color:' + (lista ? '#cfd9dd' : (f.estado === 'duda' ? '#e0a100' : '#e3a29b')) + '" onchange="calSubElegirFila(' + i + ',this.value)"' + (x.subiendo ? ' disabled' : '') + '>' +
+          '<option value=""' + (!f.sel && !f.saltar ? ' selected' : '') + '>' + (f.estado === 'no' ? 'No se reconoce · elige cliente o sede…' : 'Elige cliente o sede…') + '</option>' +
+          (ops.length ? '<optgroup label="Más parecidos">' + ops.map(cd => '<option value="' + cfEsc(cd.key) + '"' + (f.sel === cd.key ? ' selected' : '') + '>' + cfEsc(cd.etq) + '</option>').join('') + '</optgroup>' : '') +
+          '<optgroup label="Todos">' + todos.map(cd => '<option value="' + cfEsc(cd.key) + '"' + (f.sel === cd.key ? ' selected' : '') + '>' + cfEsc(cd.etq) + '</option>').join('') + '</optgroup>' +
+          '<option value="__saltar"' + (f.saltar ? ' selected' : '') + '>— No subir este archivo —</option></select>';
+      }
+      const est = f.resultado ? f.resultado : (f.saltar ? '<span class="text-on-surface-variant">Se salta</span>' : (f.sel ? '<span style="color:#15803d">✓ ' + (x.modo === 'reemplazar' ? 'Reemplaza el anterior' : 'Se agrega') + '</span>' : '<span style="color:' + (f.estado === 'duda' ? '#7a4a00' : '#b42318') + '">' + cfEsc(f.motivo) + '</span>'));
+      return '<div class="grid gap-3 items-center px-5 py-2 border-b border-outline-variant/20 text-sm" style="grid-template-columns:60px minmax(0,1.6fr) minmax(0,2fr) minmax(0,1.1fr);background:' + fondo + '">' +
+        thumb + '<div class="break-words">' + cfEsc(f.nombre) + (f.estado === 'ok' && f.motivo.indexOf('parecido') >= 0 ? '<div class="text-[11px] text-on-surface-variant">' + cfEsc(f.motivo) + '</div>' : '') + '</div><div class="min-w-0">' + selHtml + '</div><div class="text-xs font-semibold">' + est + '</div></div>';
+    }).join('');
+    cuerpo = barra + '<div class="grid gap-3 px-5 py-2 text-xs font-semibold text-on-surface-variant bg-surface-container-low" style="grid-template-columns:60px minmax(0,1.6fr) minmax(0,2fr) minmax(0,1.1fr)"><div></div><div>Archivo</div><div>Cliente o sede</div><div>Qué pasa</div></div>' +
+      '<div style="max-height:min(55vh,520px);overflow:auto">' + filas + '</div>' +
+      (x.saltadosExt.length ? '<div class="px-5 py-2 text-xs text-on-surface-variant">No se usan (no son imagen ni PDF): ' + cfEsc(x.saltadosExt.slice(0, 10).join(', ')) + (x.saltadosExt.length > 10 ? ' y ' + (x.saltadosExt.length - 10) + ' más' : '') + '</div>' : '');
+    pie = '<div class="flex flex-wrap items-center gap-2 px-5 py-3 border-t border-outline-variant/30 bg-surface-container-low">' +
+      '<span class="flex-1 text-xs text-on-surface-variant">' + (x.subiendo ? 'Subiendo ' + x.hechos + ' de ' + nSubir + '…' : (pend ? 'Faltan ' + pend + ' por elegir (o márcalos como «No subir»).' : 'Todo listo. Año ' + x.anio + '.')) + '</span>' +
+      '<label class="cursor-pointer px-4 py-2.5 rounded-xl bg-surface-container-high text-sm font-label font-semibold hover:bg-surface-container-highest' + (x.subiendo ? ' pointer-events-none opacity-60' : '') + '">Agregar más archivos<input type="file" class="hidden" multiple accept="image/*,application/pdf" onchange="calSubElegir(this)"></label>' +
+      '<button type="button" onclick="calSubSubir()" class="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl text-white text-sm font-label font-semibold disabled:opacity-60" style="background:#0f4c5c"' + (x.subiendo ? ' disabled' : '') + '><span class="material-symbols-outlined text-[18px]' + (x.subiendo ? ' animate-spin' : '') + '">' + (x.subiendo ? 'progress_activity' : 'cloud_upload') + '</span>' + (x.subiendo ? 'Subiendo…' : 'Subir ' + nSubir + ' calendario' + (nSubir === 1 ? '' : 's')) + '</button></div>';
+  } else {
+    const ok = x.filas.filter(f => f.subido).length, salt = x.filas.filter(f => f.saltar).length;
+    cuerpo = '<div class="px-6 py-10 flex flex-col items-center gap-3 text-center"><div class="w-16 h-16 rounded-full flex items-center justify-center text-3xl font-bold" style="background:' + (x.errores.length ? '#fff1db;color:#7a4a00' : '#e3f1ea;color:#15803d') + '">' + (x.errores.length ? '!' : '✓') + '</div>' +
+      '<div class="font-headline text-2xl font-semibold">' + ok + ' calendario' + (ok === 1 ? '' : 's') + ' subido' + (ok === 1 ? '' : 's') + '</div>' +
+      '<div class="text-sm text-on-surface-variant max-w-xl leading-relaxed">Cada uno quedó en la ficha de su cliente, con el año ' + x.anio + (x.modo === 'reemplazar' ? '. Los que ya tenían siguen ahí, marcados como «anterior».' : '.') + (salt ? ' ' + salt + ' archivo(s) se saltaron.' : '') + '</div>' +
+      (x.errores.length ? '<div class="text-left rounded-xl px-4 py-3 text-sm bg-error-container text-on-error-container max-w-xl">No se pudieron subir:<br>' + x.errores.map(cfEsc).join('<br>') + '</div>' : '') + '</div>';
+    pie = '<div class="flex flex-wrap items-center justify-end gap-2 px-5 py-3 border-t border-outline-variant/30 bg-surface-container-low">' +
+      '<button type="button" onclick="calSubCerrar();calTabAbrir(' + x.anio + ')" class="px-4 py-2.5 rounded-xl bg-surface-container-high text-sm font-label font-semibold hover:bg-surface-container-highest">Ver cuáles faltan</button>' +
+      '<button type="button" onclick="calSubCerrar()" class="px-5 py-2.5 rounded-xl text-white text-sm font-label font-semibold" style="background:#0f4c5c">Listo</button></div>';
+  }
+  cfSimEl('cal-sub-contenido').innerHTML = cab + cuerpo + pie;
+}
+async function calSubSubir() {
+  const x = CALS; if (!x || x.subiendo) return;
+  const pend = x.filas.filter(f => !calFilaLista(f));
+  if (pend.length) { coreAviso('Antes de subir, elige el cliente o la sede de estos archivos (o márcalos como «No subir»):\n' + pend.map(f => '• ' + f.nombre).join('\n'), 'aviso'); return; }
+  const aSubir = x.filas.filter(f => !f.saltar && f.sel);
+  if (!aSubir.length) { coreAviso('No hay ningún archivo para subir.', 'aviso'); return; }
+  x.subiendo = true; x.hechos = 0; x.errores = []; calSubPintar();
+  const porCliente = {};
+  for (let i = 0; i < aSubir.length; i++) {
+    const f = aSubir[i], cand = calCandPorKey(f.sel);
+    if (!cand) { x.errores.push(f.nombre + ': cliente no encontrado'); continue; }
+    const seguro = (f.file.name || 'calendario').replace(/[^a-zA-Z0-9._-]/g, '_');
+    const path = 'calendario-servicios/' + cand.cliente.id + '/' + Date.now() + '-' + i + '-' + seguro;
+    const up = await sb.storage.from('documentos').upload(path, f.file, { upsert: false, contentType: f.file.type || undefined });
+    if (up.error) { x.errores.push(f.nombre + ': ' + (up.error.message || 'no se pudo subir')); f.resultado = '<span class="text-error">No se subió</span>'; }
+    else {
+      (porCliente[cand.cliente.id] = porCliente[cand.cliente.id] || []).push({ f: f, cand: cand, e: { path: path, nombre_original: f.file.name, subido_en: new Date().toISOString(), anio: x.anio, sede_id: cand.sede ? cand.sede.id : null, sede: cand.sede ? (cand.sede.nombre_pcs || cand.sede.ciudad) : null } });
+    }
+    x.hechos = i + 1; calSubPintar();
+  }
+  // Una escritura por cliente, leyendo antes lo que tiene guardado (por si alguien lo cambió mientras tanto).
+  for (const id of Object.keys(porCliente)) {
+    const nuevos = porCliente[id];
+    try {
+      const r = await sb.from('clientes_envio').select('calendario_servicios').eq('id', id).single();
+      if (r.error) throw r.error;
+      let lista = calLista(r.data);
+      if (x.modo === 'reemplazar') {
+        const sedesTocadas = new Set(nuevos.map(n => n.e.sede_id || ''));
+        lista = lista.map(e => (!e.anterior && sedesTocadas.has(e.sede_id || '')) ? Object.assign({}, e, { anterior: true, reemplazado_en: new Date().toISOString() }) : e);
+      }
+      lista = lista.concat(nuevos.map(n => n.e));
+      const u = await sb.from('clientes_envio').update({ calendario_servicios: lista }).eq('id', id);
+      if (u.error) throw u.error;
+      const c = (clientesEnvioCache || []).find(z => z.id === id); if (c) c.calendario_servicios = lista;
+      nuevos.forEach(n => { n.f.subido = true; n.f.resultado = '<span style="color:#15803d">✓ Subido</span>'; });
+    } catch (e) {
+      nuevos.forEach(n => { x.errores.push(n.f.nombre + ': no se guardó en la ficha (' + (e && e.message ? e.message : e) + ')'); n.f.resultado = '<span class="text-error">No se guardó</span>'; });
+      try { await sb.storage.from('documentos').remove(nuevos.map(n => n.e.path)); } catch (_) { /* nada */ }
+    }
+  }
+  x.subiendo = false; x.etapa = 3; calSubPintar();
+  try { if (typeof cfRenderBanco === 'function') cfRenderBanco(); } catch (_) { /* nada */ }
+}
+
+// ---------- Tablero «Calendarios del año» ----------
+let CALT = null;
+function calTabAbrir(anio) {
+  CALT = { anio: anio || calAnioPorDefecto(), filtro: 'faltan', q: '' };
+  cfSimEl('modal-cal-tablero').classList.remove('hidden');
+  calTabPintar();
+}
+function calTabCerrar() { cfSimEl('modal-cal-tablero').classList.add('hidden'); CALT = null; }
+function calTabDatos(Y) {
+  // Una «unidad» por cliente, o por sede cuando sus calendarios se subieron por sede.
+  const u = [];
+  (clientesEnvioCache || []).forEach(c => {
+    const l = calLista(c); if (!l.length) return;
+    const nom = c.nombre_comercial || c.razon_social || 'Cliente';
+    const grupos = {};
+    l.forEach(e => { const k = e.sede_id || ''; (grupos[k] = grupos[k] || []).push(e); });
+    Object.keys(grupos).forEach(k => {
+      const g = grupos[k];
+      const delAnio = g.filter(e => calAnioDe(e) === Y);
+      const previos = g.filter(e => calAnioDe(e) !== Y).sort((a, b) => String(b.subido_en || '').localeCompare(String(a.subido_en || '')));
+      u.push({ c: c, idx: null, etq: nom + (k ? ' · ' + (g[0].sede || 'sede') : ''), nuevo: delAnio[delAnio.length - 1] || null, previo: previos[0] || null, ok: delAnio.length > 0 });
+    });
+  });
+  return u.sort((a, b) => a.etq.localeCompare(b.etq, 'es'));
+}
+function calTabPintar() {
+  const x = CALT; if (!x) return;
+  const d = calTabDatos(x.anio);
+  const tot = d.length, ok = d.filter(z => z.ok).length, falta = tot - ok, pct = tot ? Math.round(ok * 100 / tot) : 0;
+  const q = cfNormalizar(x.q.trim());
+  const vis = d.filter(z => (x.filtro === 'todos' || (x.filtro === 'faltan' ? !z.ok : z.ok)) && (!q || cfNormalizar(z.etq).indexOf(q) >= 0));
+  const kpi = (t, v, bg, fg, extra) => '<div class="rounded-2xl px-4 py-3" style="background:' + bg + '"><div class="text-xs" style="color:' + fg + '">' + t + '</div><div class="font-headline text-3xl font-semibold" style="color:' + fg + '">' + v + '</div>' + (extra || '') + '</div>';
+  const fbtn = (k, t) => '<button type="button" onclick="CALT.filtro=\'' + k + '\';calTabPintar()" class="rounded-full px-4 py-1.5 text-sm font-semibold border" style="border-color:#0f4c5c;background:' + (x.filtro === k ? '#0f4c5c' : '#fff') + ';color:' + (x.filtro === k ? '#fff' : '#0f4c5c') + '">' + t + '</button>';
+  const arch = (e, c) => e ? '<button type="button" class="text-left hover:underline break-words" onclick="calTabVer(\'' + c.id + '\',\'' + cfEsc(e.path) + '\')">' + cfEsc(e.nombre_original || 'Calendario') + '</button>' : '<span class="text-on-surface-variant">—</span>';
+  const filas = vis.map(z => '<div class="grid gap-3 items-center px-5 py-2.5 border-b border-outline-variant/20 text-sm" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1.4fr) minmax(0,1.4fr) 120px">' +
+    '<div class="font-semibold break-words">' + cfEsc(z.etq) + '</div><div class="text-xs text-on-surface-variant">' + arch(z.previo, z.c) + (z.previo && calAnioDe(z.previo) ? ' · ' + calAnioDe(z.previo) : '') + '</div><div class="text-xs">' + arch(z.nuevo, z.c) + '</div>' +
+    '<div><span class="rounded-full px-3 py-1 text-xs font-semibold" style="background:' + (z.ok ? '#e3f1ea;color:#155c38' : '#fff1db;color:#7a4a00') + '">' + (z.ok ? '✓ Renovado' : 'Falta') + '</span></div></div>').join('');
+  const anios = [x.anio - 1, x.anio, x.anio + 1];
+  cfSimEl('cal-tab-contenido').innerHTML =
+    '<div class="flex items-center gap-3 px-5 py-3.5" style="background:#0f4c5c;color:#fff"><span class="material-symbols-outlined text-[22px]">event_available</span><span class="font-headline text-lg font-semibold">Calendarios</span>' +
+    '<select class="rounded-lg px-2 py-1 text-sm text-on-surface" onchange="CALT.anio=Number(this.value);calTabPintar()">' + anios.map(a => '<option' + (a === x.anio ? ' selected' : '') + '>' + a + '</option>').join('') + '</select><span class="flex-1"></span>' +
+    (fcPuede('facturacion.banco.editar') ? '<button type="button" onclick="calSubAbrir()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white text-sm font-label font-semibold" style="color:#0f4c5c"><span class="material-symbols-outlined text-[18px]">drive_folder_upload</span>Subir calendarios</button>' : '') +
+    '<button type="button" onclick="calTabCerrar()" aria-label="Cerrar" class="p-1 rounded-lg hover:bg-white/10"><span class="material-symbols-outlined text-[22px]">close</span></button></div>' +
+    '<div class="p-5 flex flex-col gap-4">' +
+    '<div class="grid gap-3" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">' +
+      kpi('Clientes o sedes con calendario', tot, '#f2f5f7', '#1d2a30') + kpi('Renovados para ' + x.anio, ok, '#e3f1ea', '#155c38') + kpi('Faltan', falta, '#fff1db', '#7a4a00') +
+      kpi('Avance', pct + '%', '#f2f5f7', '#1d2a30', '<div class="h-1.5 rounded-full mt-1.5" style="background:#e1e8eb"><div class="h-1.5 rounded-full" style="width:' + pct + '%;background:#0f4c5c"></div></div>') + '</div>' +
+    '<div class="flex flex-wrap items-center gap-2">' + fbtn('faltan', 'Faltan (' + falta + ')') + fbtn('ok', 'Renovados (' + ok + ')') + fbtn('todos', 'Todos (' + tot + ')') +
+      '<span class="flex-1"></span><input class="rounded-xl border border-outline-variant/60 bg-surface-container-lowest px-3 py-1.5 text-sm" placeholder="Buscar cliente…" value="' + cfEsc(x.q) + '" oninput="CALT.q=this.value;calTabPintar();const e=document.querySelector(\'#cal-tab-contenido input[placeholder]\');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}">' +
+      (falta ? '<button type="button" onclick="calTabCopiarFaltan()" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-surface-container-high text-sm font-label font-semibold hover:bg-surface-container-highest"><span class="material-symbols-outlined text-[18px]">content_copy</span>Copiar los que faltan</button>' : '') + '</div>' +
+    '<div class="rounded-2xl border border-outline-variant/40 overflow-hidden">' +
+      '<div class="grid gap-3 px-5 py-2 text-xs font-semibold text-on-surface-variant bg-surface-container-low" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1.4fr) minmax(0,1.4fr) 120px"><div>Cliente o sede</div><div>Calendario anterior</div><div>Calendario ' + x.anio + '</div><div>Estado</div></div>' +
+      '<div style="max-height:min(52vh,520px);overflow:auto">' + (filas || '<div class="px-5 py-8 text-center text-sm text-on-surface-variant">' + (tot ? 'Nada en este filtro.' : 'Todavía ningún cliente tiene calendarios.') + '</div>') + '</div></div>' +
+    '<div class="text-xs text-on-surface-variant">Cuenta a los clientes que tienen al menos un calendario en su ficha. Los subidos antes de esta función toman el año en que se subieron.</div></div>';
+}
+function calTabVer(id, path) {
+  const c = (clientesEnvioCache || []).find(z => z.id === id); const e = calLista(c).find(z => z.path === path);
+  if (e) previewArchivo(e.path, e.nombre_original || 'Calendario', e.nombre_original, 'documentos');
+}
+async function calTabCopiarFaltan() {
+  const d = calTabDatos(CALT.anio).filter(z => !z.ok).map(z => '• ' + z.etq);
+  const t = 'Calendarios ' + CALT.anio + ' que faltan (' + d.length + '):\n' + d.join('\n');
+  try { await navigator.clipboard.writeText(t); coreAviso('Lista copiada (' + d.length + ' clientes o sedes). Pégala en un correo o mensaje.', 'ok'); }
+  catch (_) { coreAviso(t, 'aviso'); }
+}
+
 function cfSubirCalendarioServicios(input) {
   const files = input.files ? Array.from(input.files) : [];
   if (!files.length) return;
