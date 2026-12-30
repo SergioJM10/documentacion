@@ -7545,6 +7545,9 @@ h2.font-headline.text-4xl{font-size:clamp(2.1rem,1.2rem + 2.2vw,2.9rem)!importan
 <div id="modal-cal-subir" class="hidden fixed inset-0 bg-black/50 z-[120] flex items-start justify-center overflow-y-auto" onclick="if(event.target===this)calSubCerrar()" role="dialog" aria-modal="true" aria-label="Subir calendarios" style="padding:16px 8px">
   <div class="relative bg-surface-container-lowest rounded-3xl shadow-lg w-full my-auto overflow-hidden" style="max-width:min(1040px,98vw)"><div id="cal-sub-contenido"></div></div>
 </div>
+<div id="modal-cal-ver" class="hidden fixed inset-0 bg-black/60 z-[130] flex items-start justify-center overflow-y-auto" onclick="if(event.target===this)calVerCerrar()" role="dialog" aria-modal="true" aria-label="Comparar calendarios" style="padding:12px 8px">
+  <div class="relative bg-surface-container-lowest rounded-3xl shadow-lg w-full my-auto overflow-hidden" style="max-width:min(1500px,98vw)"><div id="cal-ver-contenido"></div></div>
+</div>
 <div id="modal-cal-tablero" class="hidden fixed inset-0 bg-black/50 z-[119] flex items-start justify-center overflow-y-auto" onclick="if(event.target===this)calTabCerrar()" role="dialog" aria-modal="true" aria-label="Calendarios del año" style="padding:16px 8px">
   <div class="relative bg-surface-container-lowest rounded-3xl shadow-lg w-full my-auto overflow-hidden" style="max-width:min(1100px,98vw)"><div id="cal-tab-contenido"></div></div>
 </div>
@@ -27606,7 +27609,7 @@ function calTokens(t) {
   return cfNormalizar(t).replace(/[^a-z0-9ñ]+/g, ' ').split(' ').filter(x => x && !CAL_STOP.has(x));
 }
 function calBaseNombre(nombre) {
-  let b = String(nombre || '').replace(/\.[^.]+$/, '');
+  let b = String(nombre || '').replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ');
   b = b.replace(/^\s*calendarios?\b[\s\-_:.]*/i, '').replace(/\b(19|20)\d{2}\b/g, ' ').replace(/\bcalendarios?\b/ig, ' ');
   return b.trim();
 }
@@ -27683,7 +27686,8 @@ function calSubAbrir() {
 }
 function calSubCerrar() {
   if (CALS && CALS.subiendo) return;
-  if (CALS) CALS.filas.forEach(f => { if (f.url) { try { URL.revokeObjectURL(f.url); } catch (_) { /* nada */ } } });
+  if (CALS) CALS.filas.forEach(f => { [f.url, f.urlPdf].forEach(u => { if (u) { try { URL.revokeObjectURL(u); } catch (_) { /* nada */ } } }); });
+  calCbCerrar(); cfSimEl('modal-cal-ver').classList.add('hidden');
   cfSimEl('modal-cal-subir').classList.add('hidden');
   if (CALS && CALS.etapa === 3 && !cfSimEl('modal-cal-tablero').classList.contains('hidden')) calTabPintar();
   CALS = null;
@@ -27720,6 +27724,48 @@ function calSubAgregar(files) {
   CALS.cands = cands;
   CALS.etapa = 2;
   calSubPintar();
+  calMiniaturasPdf();
+}
+// Miniatura de la primera página de cada PDF (en segundo plano, de una en una).
+async function calMiniaturasPdf() {
+  const x = CALS; if (!x || !window.pdfjsLib) return;
+  for (const f of x.filas) {
+    if (CALS !== x) return;
+    if (f.url || f.miniIntentada || !/\.pdf$/i.test(f.nombre)) continue;
+    f.miniIntentada = true;
+    try {
+      const doc = await pdfjsLib.getDocument({ data: await f.file.arrayBuffer() }).promise;
+      const pg = await doc.getPage(1), vp0 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: 160 / vp0.width });
+      const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
+      await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+      f.mini = cv.toDataURL('image/jpeg', 0.7);
+      const el = document.getElementById('cal-mini-' + x.filas.indexOf(f)); if (el) el.outerHTML = calMiniHtml(f, x.filas.indexOf(f));
+    } catch (_) { /* se queda el ícono */ }
+  }
+}
+function calMiniHtml(f, i) {
+  const src = f.url || f.mini;
+  return '<button type="button" id="cal-mini-' + i + '" onclick="calSubVer(' + i + ')" title="Ver y comparar" class="relative w-14 h-11 rounded border border-outline-variant/40 overflow-hidden bg-white hover:ring-2 hover:ring-[#0f4c5c]">' +
+    (src ? '<img src="' + src + '" alt="" class="w-full h-full object-cover">' : '<span class="w-full h-full flex items-center justify-center text-[10px] font-bold" style="color:#b42318">PDF</span>') +
+    '<span class="absolute bottom-0 right-0 bg-[#0f4c5c] text-white rounded-tl px-0.5 leading-none"><span class="material-symbols-outlined text-[13px]">visibility</span></span></button>';
+}
+// Calendarios vigentes (no «anterior») que ya tiene la ficha para ese cliente o sede.
+function calActuales(cand) {
+  if (!cand) return [];
+  const l = calLista((clientesEnvioCache || []).find(c => c.id === cand.cliente.id) || cand.cliente).filter(e => !e.anterior);
+  const sid = cand.sede ? cand.sede.id : '';
+  const exactos = l.filter(e => (e.sede_id || '') === sid);
+  // Calendarios viejos sin sede (subidos antes) cuentan como del cliente completo.
+  return exactos.length || !sid ? exactos : l.filter(e => !e.sede_id);
+}
+function calActualHtml(f, i) {
+  const cand = f.sel ? calCandPorKey(f.sel) : null;
+  if (!cand) return '<span class="text-xs text-on-surface-variant">—</span>';
+  const act = calActuales(cand);
+  if (!act.length) return '<span class="text-xs text-on-surface-variant">Sin calendario · será el primero</span>';
+  const e = act[act.length - 1], y = calAnioDe(e);
+  return '<button type="button" onclick="calSubVer(' + i + ')" class="text-left text-xs hover:underline"><span class="font-semibold break-words">' + cfEsc(e.nombre_original || 'Calendario') + '</span>' + (y ? ' · ' + y : '') + (act.length > 1 ? ' <span class="text-on-surface-variant">(+' + (act.length - 1) + ')</span>' : '') +
+    '<span class="block font-semibold" style="color:#0f4c5c">Comparar</span></button>';
 }
 function calCandPorKey(k) { return (CALS && CALS.cands || []).find(c => c.key === k) || null; }
 function calSubElegirFila(i, v) {
@@ -27728,6 +27774,73 @@ function calSubElegirFila(i, v) {
   calSubPintar();
 }
 function calFilaLista(f) { return f.saltar || !!f.sel; }
+// ---------- Lista para elegir cliente o sede, con búsqueda ----------
+const CALCB = { i: -1, hl: 0, items: [] };
+function calCbHtml(i) {
+  const f = CALS.filas[i], c = f.sel ? calCandPorKey(f.sel) : null;
+  const val = f.saltar ? '— No subir este archivo —' : (c ? c.etq : '');
+  const borde = calFilaLista(f) ? '#cfd9dd' : (f.estado === 'duda' ? '#e0a100' : '#e3a29b');
+  return '<div class="relative"><input id="cal-cb-' + i + '" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-label="Cliente o sede para ' + cfEsc(f.nombre) + '" ' +
+    'class="w-full rounded-lg border pl-8 pr-8 py-1.5 text-sm bg-surface-container-lowest" style="border-color:' + borde + '" value="' + cfEsc(val) + '" ' +
+    'placeholder="' + (f.estado === 'no' ? 'No se reconoce · escribe para buscar…' : 'Escribe para buscar cliente o sede…') + '" ' +
+    'onfocus="this.select();calCbAbrir(' + i + ')" oninput="calCbFiltrar(' + i + ',this.value)" onkeydown="calCbTecla(event,' + i + ')" onblur="setTimeout(function(){calCbCerrar(' + i + ')},160)"' + (CALS.subiendo ? ' disabled' : '') + '>' +
+    '<span class="material-symbols-outlined absolute left-2 top-1/2 -translate-y-1/2 text-[18px] text-on-surface-variant pointer-events-none">search</span>' +
+    '<span class="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-[18px] text-on-surface-variant pointer-events-none">expand_more</span></div>';
+}
+function calCbItems(i, q) {
+  const f = CALS.filas[i];
+  const ops = (f.ops || []).map(calCandPorKey).filter(Boolean);
+  const todos = (CALS.cands || []).slice().sort((a, b) => a.etq.localeCompare(b.etq, 'es'));
+  const pal = calTokens(q || '');
+  const pasa = c => !pal.length || pal.every(w => cfNormalizar(c.etq).replace(/[^a-z0-9ñ]+/g, ' ').split(' ').some(t => t.indexOf(w) === 0 || (w.length >= 3 && t.indexOf(w) >= 0)));
+  const out = [{ k: '__saltar', t: '— No subir este archivo —', g: '' }];
+  const vistos = new Set();
+  ops.filter(pasa).forEach(c => { vistos.add(c.key); out.push({ k: c.key, t: c.etq, g: 'Más parecidos' }); });
+  todos.filter(c => !vistos.has(c.key) && pasa(c)).slice(0, 80).forEach(c => out.push({ k: c.key, t: c.etq, g: 'Todos' }));
+  return out;
+}
+function calCbAbrir(i) { CALCB.i = i; CALCB.hl = 1; calCbFiltrar(i, '', true); }
+function calCbFiltrar(i, q, inicial) {
+  if (!CALS) return;
+  CALCB.i = i; CALCB.items = calCbItems(i, inicial ? '' : q); if (!inicial) CALCB.hl = CALCB.items.length > 1 ? 1 : 0;
+  const inp = document.getElementById('cal-cb-' + i); if (!inp) return;
+  let box = document.getElementById('cal-cb-lista');
+  if (!box) { box = document.createElement('div'); box.id = 'cal-cb-lista'; box.setAttribute('role', 'listbox'); box.className = 'fixed z-[140] rounded-xl border border-outline-variant/50 bg-surface-container-lowest shadow-lg overflow-auto'; document.body.appendChild(box); }
+  const r = inp.getBoundingClientRect(), abajo = window.innerHeight - r.bottom;
+  box.style.left = r.left + 'px'; box.style.width = Math.max(r.width, 320) + 'px';
+  const alto = Math.min(320, Math.max(abajo, r.top) - 16);
+  if (abajo >= 220 || abajo >= r.top) { box.style.top = (r.bottom + 4) + 'px'; box.style.bottom = ''; } else { box.style.bottom = (window.innerHeight - r.top + 4) + 'px'; box.style.top = ''; }
+  box.style.maxHeight = alto + 'px';
+  let g = null;
+  box.innerHTML = CALCB.items.map((it, k) => {
+    let h = '';
+    if (it.g && it.g !== g) { g = it.g; h += '<div class="px-3 pt-2 pb-1 text-[10px] font-label uppercase tracking-widest text-on-surface-variant font-bold">' + g + '</div>'; }
+    return h + '<div role="option" data-k="' + k + '" onmousedown="event.preventDefault();calCbElegir(' + k + ')" class="px-3 py-1.5 text-sm cursor-pointer ' + (k === CALCB.hl ? 'bg-[#e8f2f4] text-[#0f4c5c] font-semibold' : 'hover:bg-surface-container-low') + (it.k === '__saltar' ? ' text-on-surface-variant italic' : '') + '">' + cfEsc(it.t) + '</div>';
+  }).join('') + (CALCB.items.length <= 1 ? '<div class="px-3 py-2 text-sm text-on-surface-variant">Ningún cliente o sede con ese nombre.</div>' : '');
+  box.style.display = 'block'; inp.setAttribute('aria-expanded', 'true');
+  const sel = box.querySelector('[data-k="' + CALCB.hl + '"]'); if (sel && !inicial) sel.scrollIntoView({ block: 'nearest' });
+}
+function calCbTecla(ev, i) {
+  if (!CALCB.items.length) return;
+  if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); CALCB.hl = Math.max(0, Math.min(CALCB.items.length - 1, CALCB.hl + (ev.key === 'ArrowDown' ? 1 : -1))); calCbPintarHl(); }
+  else if (ev.key === 'Enter') { ev.preventDefault(); calCbElegir(CALCB.hl); }
+  else if (ev.key === 'Escape') { ev.preventDefault(); calCbCerrar(); const inp = document.getElementById('cal-cb-' + i); if (inp) inp.blur(); }
+}
+function calCbPintarHl() {
+  const box = document.getElementById('cal-cb-lista'); if (!box) return;
+  box.querySelectorAll('[role="option"]').forEach(el => { const on = Number(el.dataset.k) === CALCB.hl; el.classList.toggle('bg-[#e8f2f4]', on); el.classList.toggle('text-[#0f4c5c]', on); el.classList.toggle('font-semibold', on); if (on) el.scrollIntoView({ block: 'nearest' }); });
+}
+function calCbElegir(k) {
+  const it = CALCB.items[k], i = CALCB.i; if (!it || i < 0) return;
+  calCbCerrar();
+  if (CALS && CALS.filas[i]) CALS.filas[i].cambiar = false;
+  calSubElegirFila(i, it.k);
+}
+function calCbCerrar(i) {
+  if (i != null && CALCB.i !== i) return;
+  const box = document.getElementById('cal-cb-lista'); if (box) box.style.display = 'none';
+  CALCB.i = -1; CALCB.items = [];
+}
 function calSubPintar() {
   const x = CALS; if (!x) return;
   const cab = '<div class="flex items-center gap-3 px-5 py-3.5" style="background:#0f4c5c;color:#fff"><span class="material-symbols-outlined text-[22px]">calendar_month</span>' +
@@ -27760,24 +27873,16 @@ function calSubPintar() {
       const c = f.sel ? calCandPorKey(f.sel) : null;
       const lista = calFilaLista(f);
       const fondo = f.saltar ? '#f7f8f9' : (f.estado === 'ok' || f.sel ? '#fff' : (f.estado === 'duda' ? '#fffaf0' : '#fff5f4'));
-      const thumb = f.url ? '<img src="' + f.url + '" alt="" class="w-14 h-11 object-cover rounded border border-outline-variant/40">' : '<span class="w-14 h-11 rounded border flex items-center justify-center text-[10px] font-bold" style="border-color:#f0b7b0;color:#b42318">PDF</span>';
+      const thumb = calMiniHtml(f, i);
       let selHtml;
-      if (f.estado === 'ok' && !f.cambiar) selHtml = '<div class="text-sm font-semibold">' + cfEsc(c ? c.etq : '') + '</div><button type="button" class="text-xs text-primary font-semibold" onclick="CALS.filas[' + i + '].cambiar=true;calSubPintar()"' + (x.subiendo ? ' disabled' : '') + '>Cambiar</button>';
-      else {
-        const ops = (f.ops || []).map(calCandPorKey).filter(Boolean);
-        const todos = (x.cands || []).filter(cd => ops.indexOf(cd) < 0).sort((a, b) => a.etq.localeCompare(b.etq, 'es'));
-        selHtml = '<select aria-label="Cliente para ' + cfEsc(f.nombre) + '" class="w-full rounded-lg border px-2 py-1.5 text-sm bg-surface-container-lowest" style="border-color:' + (lista ? '#cfd9dd' : (f.estado === 'duda' ? '#e0a100' : '#e3a29b')) + '" onchange="calSubElegirFila(' + i + ',this.value)"' + (x.subiendo ? ' disabled' : '') + '>' +
-          '<option value=""' + (!f.sel && !f.saltar ? ' selected' : '') + '>' + (f.estado === 'no' ? 'No se reconoce · elige cliente o sede…' : 'Elige cliente o sede…') + '</option>' +
-          (ops.length ? '<optgroup label="Más parecidos">' + ops.map(cd => '<option value="' + cfEsc(cd.key) + '"' + (f.sel === cd.key ? ' selected' : '') + '>' + cfEsc(cd.etq) + '</option>').join('') + '</optgroup>' : '') +
-          '<optgroup label="Todos">' + todos.map(cd => '<option value="' + cfEsc(cd.key) + '"' + (f.sel === cd.key ? ' selected' : '') + '>' + cfEsc(cd.etq) + '</option>').join('') + '</optgroup>' +
-          '<option value="__saltar"' + (f.saltar ? ' selected' : '') + '>— No subir este archivo —</option></select>';
-      }
-      const est = f.resultado ? f.resultado : (f.saltar ? '<span class="text-on-surface-variant">Se salta</span>' : (f.sel ? '<span style="color:#15803d">✓ ' + (x.modo === 'reemplazar' ? 'Reemplaza el anterior' : 'Se agrega') + '</span>' : '<span style="color:' + (f.estado === 'duda' ? '#7a4a00' : '#b42318') + '">' + cfEsc(f.motivo) + '</span>'));
-      return '<div class="grid gap-3 items-center px-5 py-2 border-b border-outline-variant/20 text-sm" style="grid-template-columns:60px minmax(0,1.6fr) minmax(0,2fr) minmax(0,1.1fr);background:' + fondo + '">' +
-        thumb + '<div class="break-words">' + cfEsc(f.nombre) + (f.estado === 'ok' && f.motivo.indexOf('parecido') >= 0 ? '<div class="text-[11px] text-on-surface-variant">' + cfEsc(f.motivo) + '</div>' : '') + '</div><div class="min-w-0">' + selHtml + '</div><div class="text-xs font-semibold">' + est + '</div></div>';
+      if (f.estado === 'ok' && !f.cambiar && f.sel) selHtml = '<div class="text-sm font-semibold">' + cfEsc(c ? c.etq : '') + '</div><button type="button" class="text-xs text-primary font-semibold" onclick="CALS.filas[' + i + '].cambiar=true;calSubPintar();setTimeout(function(){var e=document.getElementById(\'cal-cb-' + i + '\');if(e)e.focus()},30)"' + (x.subiendo ? ' disabled' : '') + '>Cambiar</button>';
+      else selHtml = calCbHtml(i);
+      const est = f.resultado ? f.resultado : (f.saltar ? '<span class="text-on-surface-variant">Se salta</span>' : (f.sel ? '<span style="color:#15803d">✓ ' + (calActuales(c).length ? (x.modo === 'reemplazar' ? 'Reemplaza el actual' : 'Se agrega') : 'Primer calendario') + '</span>' : '<span style="color:' + (f.estado === 'duda' ? '#7a4a00' : '#b42318') + '">' + cfEsc(f.motivo) + '</span>'));
+      return '<div class="grid gap-3 items-center px-5 py-2 border-b border-outline-variant/20 text-sm" style="grid-template-columns:60px minmax(0,1.5fr) minmax(0,1.9fr) minmax(0,1.3fr) minmax(0,1fr);background:' + fondo + '">' +
+        thumb + '<div class="break-words">' + cfEsc(f.nombre) + (f.estado === 'ok' && f.motivo.indexOf('parecido') >= 0 ? '<div class="text-[11px] text-on-surface-variant">' + cfEsc(f.motivo) + '</div>' : '') + '</div><div class="min-w-0">' + selHtml + '</div><div class="min-w-0">' + calActualHtml(f, i) + '</div><div class="text-xs font-semibold">' + est + '</div></div>';
     }).join('');
-    cuerpo = barra + '<div class="grid gap-3 px-5 py-2 text-xs font-semibold text-on-surface-variant bg-surface-container-low" style="grid-template-columns:60px minmax(0,1.6fr) minmax(0,2fr) minmax(0,1.1fr)"><div></div><div>Archivo</div><div>Cliente o sede</div><div>Qué pasa</div></div>' +
-      '<div style="max-height:min(55vh,520px);overflow:auto">' + filas + '</div>' +
+    cuerpo = barra + '<div class="grid gap-3 px-5 py-2 text-xs font-semibold text-on-surface-variant bg-surface-container-low" style="grid-template-columns:60px minmax(0,1.5fr) minmax(0,1.9fr) minmax(0,1.3fr) minmax(0,1fr)"><div></div><div>Archivo nuevo</div><div>Cliente o sede</div><div>Calendario actual en la ficha</div><div>Qué pasa</div></div>' +
+      '<div style="max-height:min(55vh,520px);overflow:auto" onscroll="calCbCerrar()">' + filas + '</div>' +
       (x.saltadosExt.length ? '<div class="px-5 py-2 text-xs text-on-surface-variant">No se usan (no son imagen ni PDF): ' + cfEsc(x.saltadosExt.slice(0, 10).join(', ')) + (x.saltadosExt.length > 10 ? ' y ' + (x.saltadosExt.length - 10) + ' más' : '') + '</div>' : '');
     pie = '<div class="flex flex-wrap items-center gap-2 px-5 py-3 border-t border-outline-variant/30 bg-surface-container-low">' +
       '<span class="flex-1 text-xs text-on-surface-variant">' + (x.subiendo ? 'Subiendo ' + x.hechos + ' de ' + nSubir + '…' : (pend ? 'Faltan ' + pend + ' por elegir (o márcalos como «No subir»).' : 'Todo listo. Año ' + x.anio + '.')) + '</span>' +
@@ -27838,6 +27943,66 @@ async function calSubSubir() {
   }
   x.subiendo = false; x.etapa = 3; calSubPintar();
   try { if (typeof cfRenderBanco === 'function') cfRenderBanco(); } catch (_) { /* nada */ }
+}
+
+// ---------- Ver y comparar: el archivo nuevo junto al que ya tiene la ficha ----------
+let CALV = null;
+function calSubVer(i) {
+  const x = CALS; if (!x || !x.filas[i]) return;
+  calCbCerrar();
+  CALV = { i: i, act: 0, urls: {} };
+  cfSimEl('modal-cal-ver').classList.remove('hidden');
+  calVerPintar();
+}
+function calVerCerrar() { cfSimEl('modal-cal-ver').classList.add('hidden'); CALV = null; if (CALS && CALS.etapa === 2) calSubPintar(); }
+function calVerMover(d) {
+  if (!CALS || !CALV) return;
+  const n = CALS.filas.length; CALV.i = (CALV.i + d + n) % n; CALV.act = 0; calVerPintar();
+}
+function calVisorHtml(src, esPdf, alt) {
+  if (!src) return '<div class="h-full flex items-center justify-center text-sm text-on-surface-variant gap-2"><span class="material-symbols-outlined animate-spin text-[18px]">progress_activity</span>Cargando…</div>';
+  return esPdf ? '<iframe src="' + src + '#toolbar=0&view=FitH" title="' + cfEsc(alt) + '" class="w-full h-full border-0 bg-white"></iframe>'
+    : '<div class="w-full h-full overflow-auto bg-white flex items-start justify-center"><img src="' + src + '" alt="' + cfEsc(alt) + '" class="max-w-full h-auto"></div>';
+}
+async function calVerPintar() {
+  const x = CALS, v = CALV; if (!x || !v) return;
+  const f = x.filas[v.i], cand = f.sel ? calCandPorKey(f.sel) : null, act = calActuales(cand);
+  const esPdfN = /\.pdf$/i.test(f.nombre);
+  if (esPdfN && !f.urlPdf) f.urlPdf = URL.createObjectURL(f.file);
+  const srcN = esPdfN ? f.urlPdf : f.url;
+  const e = act[Math.min(v.act, act.length - 1)] || null;
+  const esPdfV = e && /\.pdf$/i.test(e.nombre_original || e.path);
+  const srcV = e ? v.urls[e.path] : null;
+  const tabs = act.length > 1 ? '<div class="flex flex-wrap gap-1.5 mb-2">' + act.map((a, k) => '<button type="button" onclick="CALV.act=' + k + ';calVerPintar()" class="rounded-full px-3 py-1 text-xs font-semibold border" style="border-color:#0f4c5c;background:' + (k === v.act ? '#0f4c5c' : '#fff') + ';color:' + (k === v.act ? '#fff' : '#0f4c5c') + '">' + cfEsc((a.nombre_original || 'Calendario').slice(0, 40)) + '</button>').join('') + '</div>' : '';
+  const accion = !cand ? 'Todavía no tiene cliente elegido.' : (!act.length ? 'La ficha no tiene calendario: este será el primero.' : (x.modo === 'reemplazar' ? 'Al subir, el actual queda guardado como «anterior» y el nuevo pasa a ser el vigente.' : 'Al subir, los dos quedan vigentes en la ficha.'));
+  const col = (titulo, sub, body, color) => '<div class="flex-1 min-w-0 flex flex-col"><div class="flex items-baseline gap-2 mb-1.5"><span class="rounded-full px-2.5 py-0.5 text-[11px] font-bold" style="background:' + color[0] + ';color:' + color[1] + '">' + titulo + '</span><span class="text-xs text-on-surface-variant truncate">' + sub + '</span></div>' + body + '</div>';
+  const alto = 'min(64vh,640px)';
+  const izq = col('NUEVO', cfEsc(f.nombre), '<div class="rounded-xl border border-outline-variant/40 overflow-hidden" style="height:' + alto + '">' + calVisorHtml(srcN, esPdfN, f.nombre) + '</div>', ['#e3f1ea', '#155c38']);
+  const der = col('ACTUAL EN LA FICHA', e ? cfEsc(e.nombre_original || 'Calendario') + (calAnioDe(e) ? ' · ' + calAnioDe(e) : '') : '—',
+    tabs + (e ? '<div class="rounded-xl border border-outline-variant/40 overflow-hidden" style="height:' + alto + '">' + calVisorHtml(srcV, esPdfV, e.nombre_original || 'Calendario') + '</div>'
+      : '<div class="rounded-xl border border-dashed border-outline-variant/60 flex flex-col items-center justify-center gap-2 text-sm text-on-surface-variant text-center px-6" style="height:' + alto + '"><span class="material-symbols-outlined text-[40px]">event_busy</span>' + (cand ? 'Esta ficha todavía no tiene un calendario.' : 'Elige primero el cliente o la sede para ver su calendario actual.') + '</div>'), ['#f3e8d5', '#7a4a00']);
+  cfSimEl('cal-ver-contenido').innerHTML =
+    '<div class="flex items-center gap-3 px-5 py-3" style="background:#0f4c5c;color:#fff"><span class="material-symbols-outlined text-[22px]">compare</span><span class="font-headline text-lg font-semibold truncate">' + cfEsc(cand ? cand.etq : 'Sin cliente elegido') + '</span>' +
+    '<span class="text-xs opacity-80">Archivo ' + (v.i + 1) + ' de ' + x.filas.length + '</span><span class="flex-1"></span>' +
+    '<button type="button" onclick="calVerMover(-1)" aria-label="Archivo anterior" class="p-1 rounded-lg hover:bg-white/10"><span class="material-symbols-outlined text-[22px]">chevron_left</span></button>' +
+    '<button type="button" onclick="calVerMover(1)" aria-label="Archivo siguiente" class="p-1 rounded-lg hover:bg-white/10"><span class="material-symbols-outlined text-[22px]">chevron_right</span></button>' +
+    '<button type="button" onclick="calVerCerrar()" aria-label="Cerrar" class="p-1 rounded-lg hover:bg-white/10"><span class="material-symbols-outlined text-[22px]">close</span></button></div>' +
+    '<div class="p-4 flex flex-col lg:flex-row gap-4">' + izq + der + '</div>' +
+    '<div class="flex items-center gap-2 px-5 py-3 border-t border-outline-variant/30 bg-surface-container-low text-sm"><span class="material-symbols-outlined text-[18px] text-on-surface-variant">info</span><span class="flex-1 text-on-surface-variant">' + accion + '</span>' +
+    '<button type="button" onclick="calVerCerrar()" class="px-4 py-2 rounded-xl text-white text-sm font-label font-semibold" style="background:#0f4c5c">Volver a la lista</button></div>';
+  if (e && !srcV) {
+    try {
+      const r = await sb.storage.from('documentos').createSignedUrl(e.path, 900);
+      if (r.error || !r.data) throw r.error || new Error('sin enlace');
+      if (CALV !== v) return;
+      v.urls[e.path] = r.data.signedUrl;
+      try { registrarEvento('ver_documento', { modulo: 'facturacion', archivo: e.nombre_original, origen: 'calendario actual (comparar)', cliente: cand ? cand.etq : '' }); } catch (_) { /* nada */ }
+      calVerPintar();
+    } catch (err) {
+      const caja = document.querySelector('#cal-ver-contenido .lg\\:flex-row > div:last-child .rounded-xl');
+      if (caja) caja.innerHTML = '<div class="h-full flex items-center justify-center text-sm text-error px-6 text-center">No se pudo abrir el calendario actual: ' + cfEsc(err && err.message ? err.message : String(err)) + '</div>';
+    }
+  }
 }
 
 // ---------- Tablero «Calendarios del año» ----------
