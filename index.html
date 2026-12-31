@@ -27867,7 +27867,14 @@ function calCbCerrar(i) {
   const box = document.getElementById('cal-cb-lista'); if (box) box.style.display = 'none';
   CALCB.i = -1; CALCB.items = [];
 }
-function calSubPintar() {
+// Redibujar sin perder la posición: guarda y devuelve el scroll de la lista y del fondo del modal.
+function calConScroll(ids, pintar) {
+  const pos = ids.map(id => { const el = document.getElementById(id); return el ? [el.scrollTop, el.scrollLeft] : null; });
+  pintar();
+  ids.forEach((id, k) => { const el = document.getElementById(id); if (el && pos[k]) { el.scrollTop = pos[k][0]; el.scrollLeft = pos[k][1]; } });
+}
+function calSubPintar() { calConScroll(['cal-sub-lista', 'modal-cal-subir'], calSubPintar0); }
+function calSubPintar0() {
   const x = CALS; if (!x) return;
   const cab = '<div class="flex items-center gap-3 px-5 py-3.5" style="background:#0f4c5c;color:#fff"><span class="material-symbols-outlined text-[22px]">calendar_month</span>' +
     '<span class="font-headline text-lg font-semibold">Subir calendarios</span><span class="rounded-full px-3 py-1 text-xs font-semibold" style="background:rgba(255,255,255,.16)">' + ['Paso 1 de 3 · elegir archivos', 'Paso 2 de 3 · revisar', 'Listo'][x.etapa - 1] + '</span><span class="flex-1"></span>' +
@@ -27919,7 +27926,7 @@ function calSubPintar() {
         chk + thumb + '<div class="break-words">' + cfEsc(f.nombre) + (f.estado === 'ok' && f.motivo.indexOf('parecido') >= 0 ? '<div class="text-[11px] text-on-surface-variant">' + cfEsc(f.motivo) + '</div>' : '') + '</div><div class="min-w-0">' + selHtml + '</div><div class="min-w-0">' + calActualHtml(f, i) + '</div><div class="text-xs font-semibold flex items-center justify-between gap-1"><span>' + est + '</span>' + quitar + '</div></div>';
     }).join('');
     cuerpo = barra + '<div class="grid gap-3 px-5 py-2 text-xs font-semibold text-on-surface-variant bg-surface-container-low" style="grid-template-columns:20px 60px minmax(0,1.5fr) minmax(0,1.9fr) minmax(0,1.3fr) minmax(0,1fr)"><div></div><div></div><div>Archivo nuevo</div><div>Cliente o sede</div><div>Calendario actual en la ficha</div><div>Qué pasa</div></div>' +
-      '<div style="max-height:min(55vh,520px);overflow:auto" onscroll="calCbCerrar()">' + filas + '</div>' +
+      '<div id="cal-sub-lista" style="max-height:min(55vh,520px);overflow:auto" onscroll="calCbCerrar()">' + filas + '</div>' +
       (x.saltadosExt.length ? '<div class="px-5 py-2 text-xs text-on-surface-variant">No se usan (no son imagen ni PDF): ' + cfEsc(x.saltadosExt.slice(0, 10).join(', ')) + (x.saltadosExt.length > 10 ? ' y ' + (x.saltadosExt.length - 10) + ' más' : '') + '</div>' : '');
     pie = '<div class="flex flex-wrap items-center gap-2 px-5 py-3 border-t border-outline-variant/30 bg-surface-container-low">' +
       '<span class="flex-1 text-xs text-on-surface-variant">' + (x.subiendo ? 'Subiendo ' + x.hechos + ' de ' + nSubir + '…' : (pend ? 'Faltan ' + pend + ' por elegir (o márcalos como «No subir»).' : 'Todo listo. Año ' + x.anio + '.')) + '</span>' +
@@ -28008,7 +28015,8 @@ function calVisorHtml(src, esPdf, alt) {
   return esPdf ? '<iframe src="' + src + '#toolbar=0&view=FitH" title="' + cfEsc(alt) + '" class="w-full h-full border-0 bg-white"></iframe>'
     : '<div class="w-full h-full overflow-auto bg-white flex items-start justify-center"><img src="' + src + '" alt="' + cfEsc(alt) + '" class="max-w-full h-auto"></div>';
 }
-async function calVerPintar() {
+async function calVerPintar() { let r; calConScroll(['modal-cal-ver'], () => { r = calVerPintar0(); }); return r; }
+async function calVerPintar0() {
   const x = CALS, v = CALV; if (!x || !v) return;
   const f = x.filas[v.i], cand = f.sel ? calCandPorKey(f.sel) : null, act = calActuales(cand);
   const esPdfN = /\.pdf$/i.test(f.nombre);
@@ -28079,7 +28087,8 @@ function calTabDatos(Y) {
   });
   return u.sort((a, b) => a.etq.localeCompare(b.etq, 'es'));
 }
-function calTabPintar() {
+function calTabPintar() { calConScroll(['cal-tab-lista', 'modal-cal-tablero'], calTabPintar0); }
+function calTabPintar0() {
   const x = CALT; if (!x) return;
   const d = calTabDatos(x.anio);
   const tot = d.length, ok = d.filter(z => z.ok).length, falta = tot - ok, pct = tot ? Math.round(ok * 100 / tot) : 0;
@@ -28106,7 +28115,7 @@ function calTabPintar() {
       (falta ? '<button type="button" onclick="calTabCopiarFaltan()" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-surface-container-high text-sm font-label font-semibold hover:bg-surface-container-highest"><span class="material-symbols-outlined text-[18px]">content_copy</span>Copiar los que faltan</button>' : '') + '</div>' +
     '<div class="rounded-2xl border border-outline-variant/40 overflow-hidden">' +
       '<div class="grid gap-3 px-5 py-2 text-xs font-semibold text-on-surface-variant bg-surface-container-low" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1.4fr) minmax(0,1.4fr) 120px"><div>Cliente o sede</div><div>Calendario anterior</div><div>Calendario ' + x.anio + '</div><div>Estado</div></div>' +
-      '<div style="max-height:min(52vh,520px);overflow:auto">' + (filas || '<div class="px-5 py-8 text-center text-sm text-on-surface-variant">' + (tot ? 'Nada en este filtro.' : 'Todavía ningún cliente tiene calendarios.') + '</div>') + '</div></div>' +
+      '<div id="cal-tab-lista" style="max-height:min(52vh,520px);overflow:auto">' + (filas || '<div class="px-5 py-8 text-center text-sm text-on-surface-variant">' + (tot ? 'Nada en este filtro.' : 'Todavía ningún cliente tiene calendarios.') + '</div>') + '</div></div>' +
     '<div class="text-xs text-on-surface-variant">Cuenta a los clientes que tienen al menos un calendario en su ficha. Los subidos antes de esta función toman el año en que se subieron.</div></div>';
 }
 function calTabVer(id, path) {
