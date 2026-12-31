@@ -27756,7 +27756,8 @@ function calActuales(cand) {
   const sid = cand.sede ? cand.sede.id : '';
   const exactos = l.filter(e => (e.sede_id || '') === sid);
   // Calendarios viejos sin sede (subidos antes) cuentan como del cliente completo.
-  return exactos.length || !sid ? exactos : l.filter(e => !e.sede_id);
+  if (exactos.length) return exactos;
+  return sid ? l.filter(e => !e.sede_id) : l;   // cliente completo sin calendario general: se ven los de sus sedes
 }
 function calActualHtml(f, i) {
   const cand = f.sel ? calCandPorKey(f.sel) : null;
@@ -27774,16 +27775,40 @@ function calSubElegirFila(i, v) {
   calSubPintar();
 }
 function calFilaLista(f) { return f.saltar || !!f.sel; }
+function calMarcar(i, on) { const f = CALS.filas[i]; if (f) f.marcado = on; calSubPintar(); }
+function calMarcarGrupo(g) {
+  CALS.filas.forEach(f => {
+    const pend = !f.saltar && !f.sel;
+    f.marcado = g === 'ninguno' ? false : (g === 'todos' ? true : (g === 'no' ? pend && f.estado === 'no' : (g === 'duda' ? pend && f.estado === 'duda' : (g === 'pend' ? pend : f.marcado))));
+  });
+  calSubPintar();
+}
+function calQuitarFilas(idx) {
+  const x = CALS; if (!x || x.subiendo) return;
+  const quitar = new Set(idx);
+  x.filas.forEach((f, i) => { if (quitar.has(i)) [f.url, f.urlPdf].forEach(u => { if (u) { try { URL.revokeObjectURL(u); } catch (_) { /* nada */ } } }); });
+  const n = quitar.size;
+  x.filas = x.filas.filter((f, i) => !quitar.has(i));
+  x.quitados = (x.quitados || 0) + n;
+  if (!x.filas.length) x.etapa = 1;
+  calCbCerrar(); calSubPintar();
+}
+function calQuitarMarcados() {
+  const idx = CALS.filas.map((f, i) => f.marcado ? i : -1).filter(i => i >= 0);
+  if (!idx.length) { coreAviso('Marca primero las casillas de los archivos que quieres quitar del lote.', 'aviso'); return; }
+  calQuitarFilas(idx);
+}
 // ---------- Lista para elegir cliente o sede, con búsqueda ----------
-const CALCB = { i: -1, hl: 0, items: [] };
-function calCbHtml(i) {
+const CALCB = { i: -1, hl: 0, items: [], pref: 'cal-cb-' };
+function calCbHtml(i, pref) {
+  pref = pref || 'cal-cb-';
   const f = CALS.filas[i], c = f.sel ? calCandPorKey(f.sel) : null;
   const val = f.saltar ? '— No subir este archivo —' : (c ? c.etq : '');
   const borde = calFilaLista(f) ? '#cfd9dd' : (f.estado === 'duda' ? '#e0a100' : '#e3a29b');
-  return '<div class="relative"><input id="cal-cb-' + i + '" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-label="Cliente o sede para ' + cfEsc(f.nombre) + '" ' +
+  return '<div class="relative"><input id="' + pref + i + '" data-cbpref="' + pref + '" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-label="Cliente o sede para ' + cfEsc(f.nombre) + '" ' +
     'class="w-full rounded-lg border pl-8 pr-8 py-1.5 text-sm bg-surface-container-lowest" style="border-color:' + borde + '" value="' + cfEsc(val) + '" ' +
     'placeholder="' + (f.estado === 'no' ? 'No se reconoce · escribe para buscar…' : 'Escribe para buscar cliente o sede…') + '" ' +
-    'onfocus="this.select();calCbAbrir(' + i + ')" oninput="calCbFiltrar(' + i + ',this.value)" onkeydown="calCbTecla(event,' + i + ')" onblur="setTimeout(function(){calCbCerrar(' + i + ')},160)"' + (CALS.subiendo ? ' disabled' : '') + '>' +
+    'onfocus="this.select();CALCB.pref=this.dataset.cbpref;calCbAbrir(' + i + ')" oninput="CALCB.pref=this.dataset.cbpref;calCbFiltrar(' + i + ',this.value)" onkeydown="calCbTecla(event,' + i + ')" onblur="setTimeout(function(){calCbCerrar(' + i + ')},160)"' + (CALS.subiendo ? ' disabled' : '') + '>' +
     '<span class="material-symbols-outlined absolute left-2 top-1/2 -translate-y-1/2 text-[18px] text-on-surface-variant pointer-events-none">search</span>' +
     '<span class="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-[18px] text-on-surface-variant pointer-events-none">expand_more</span></div>';
 }
@@ -27803,7 +27828,7 @@ function calCbAbrir(i) { CALCB.i = i; CALCB.hl = 1; calCbFiltrar(i, '', true); }
 function calCbFiltrar(i, q, inicial) {
   if (!CALS) return;
   CALCB.i = i; CALCB.items = calCbItems(i, inicial ? '' : q); if (!inicial) CALCB.hl = CALCB.items.length > 1 ? 1 : 0;
-  const inp = document.getElementById('cal-cb-' + i); if (!inp) return;
+  const inp = document.getElementById((CALCB.pref || 'cal-cb-') + i); if (!inp) return;
   let box = document.getElementById('cal-cb-lista');
   if (!box) { box = document.createElement('div'); box.id = 'cal-cb-lista'; box.setAttribute('role', 'listbox'); box.className = 'fixed z-[140] rounded-xl border border-outline-variant/50 bg-surface-container-lowest shadow-lg overflow-auto'; document.body.appendChild(box); }
   const r = inp.getBoundingClientRect(), abajo = window.innerHeight - r.bottom;
@@ -27824,7 +27849,7 @@ function calCbTecla(ev, i) {
   if (!CALCB.items.length) return;
   if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); CALCB.hl = Math.max(0, Math.min(CALCB.items.length - 1, CALCB.hl + (ev.key === 'ArrowDown' ? 1 : -1))); calCbPintarHl(); }
   else if (ev.key === 'Enter') { ev.preventDefault(); calCbElegir(CALCB.hl); }
-  else if (ev.key === 'Escape') { ev.preventDefault(); calCbCerrar(); const inp = document.getElementById('cal-cb-' + i); if (inp) inp.blur(); }
+  else if (ev.key === 'Escape') { ev.preventDefault(); calCbCerrar(); const inp = document.getElementById((CALCB.pref || 'cal-cb-') + i); if (inp) inp.blur(); }
 }
 function calCbPintarHl() {
   const box = document.getElementById('cal-cb-lista'); if (!box) return;
@@ -27835,6 +27860,7 @@ function calCbElegir(k) {
   calCbCerrar();
   if (CALS && CALS.filas[i]) CALS.filas[i].cambiar = false;
   calSubElegirFila(i, it.k);
+  if (CALV && CALV.i === i) { CALV.act = 0; calVerPintar(); }   // en el visor: se actualizan los dos calendarios al momento
 }
 function calCbCerrar(i) {
   if (i != null && CALCB.i !== i) return;
@@ -27865,10 +27891,19 @@ function calSubPintar() {
     const chip = (t, bg, fg) => '<span class="rounded-full px-3 py-1 text-xs font-semibold" style="background:' + bg + ';color:' + fg + '">' + t + '</span>';
     const btnModo = (k, t) => '<button type="button" onclick="CALS.modo=\'' + k + '\';calSubPintar()" class="rounded-full px-3 py-1 text-xs font-semibold border" style="border-color:#0f4c5c;background:' + (x.modo === k ? '#0f4c5c' : '#fff') + ';color:' + (x.modo === k ? '#fff' : '#0f4c5c') + '"' + (x.subiendo ? ' disabled' : '') + '>' + t + '</button>';
     const anios = [x.anio - 1, x.anio, x.anio + 1].filter((v, i, a) => a.indexOf(v) === i);
+    const nMarc = x.filas.filter(f => f.marcado).length;
+    const nNoP = x.filas.filter(f => !f.saltar && !f.sel && f.estado === 'no').length, nDuP = x.filas.filter(f => !f.saltar && !f.sel && f.estado === 'duda').length;
+    const lnk = (fn, t) => '<button type="button" onclick="' + fn + '" class="text-xs font-semibold underline-offset-2 hover:underline" style="color:#0f4c5c"' + (x.subiendo ? ' disabled' : '') + '>' + t + '</button>';
+    const barraSel = '<div class="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2 border-b border-outline-variant/30 bg-surface-container-low text-xs text-on-surface-variant">' +
+      '<span class="material-symbols-outlined text-[16px]">checklist</span><span>Seleccionar:</span>' +
+      (nNoP ? lnk("calMarcarGrupo('no')", 'Sin cliente (' + nNoP + ')') : '') + (nDuP ? lnk("calMarcarGrupo('duda')", 'Por confirmar (' + nDuP + ')') : '') +
+      (nNoP && nDuP ? lnk("calMarcarGrupo('pend')", 'Ambos (' + (nNoP + nDuP) + ')') : '') + lnk("calMarcarGrupo('todos')", 'Todos') + (nMarc ? lnk("calMarcarGrupo('ninguno')", 'Ninguno') : '') +
+      '<span class="flex-1"></span>' + (x.quitados ? '<span>' + x.quitados + ' quitado' + (x.quitados === 1 ? '' : 's') + ' del lote</span>' : '') +
+      '<button type="button" onclick="calQuitarMarcados()" class="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold border ' + (nMarc ? '' : 'opacity-50') + '" style="border-color:#b42318;color:#b42318;background:#fff"' + (x.subiendo ? ' disabled' : '') + '><span class="material-symbols-outlined text-[16px]">delete</span>Quitar del lote' + (nMarc ? ' (' + nMarc + ')' : '') + '</button></div>';
     const barra = '<div class="flex flex-wrap items-center gap-2 px-5 py-3 border-b border-outline-variant/30">' +
       chip(n.ok + ' listos', '#e3f1ea', '#155c38') + chip(n.duda + ' por confirmar', '#fff1db', '#7a4a00') + chip(n.no + ' sin cliente', '#fde8e6', '#8f1d14') +
       '<span class="flex-1"></span><label class="text-xs text-on-surface-variant flex items-center gap-1">Año <select class="rounded-lg border border-outline-variant/60 bg-surface-container-lowest px-2 py-1 text-xs" onchange="CALS.anio=Number(this.value)"' + (x.subiendo ? ' disabled' : '') + '>' + anios.map(a => '<option' + (a === x.anio ? ' selected' : '') + '>' + a + '</option>').join('') + '</select></label>' +
-      '<span class="text-xs text-on-surface-variant ml-2">Si ya tiene uno:</span>' + btnModo('reemplazar', 'Reemplazar (el anterior se guarda)') + btnModo('agregar', 'Agregar uno más') + '</div>';
+      '<span class="text-xs text-on-surface-variant ml-2">Si ya tiene uno:</span>' + btnModo('reemplazar', 'Reemplazar (el anterior se guarda)') + btnModo('agregar', 'Agregar uno más') + '</div>' + barraSel;
     const filas = x.filas.map((f, i) => {
       const c = f.sel ? calCandPorKey(f.sel) : null;
       const lista = calFilaLista(f);
@@ -27878,10 +27913,12 @@ function calSubPintar() {
       if (f.estado === 'ok' && !f.cambiar && f.sel) selHtml = '<div class="text-sm font-semibold">' + cfEsc(c ? c.etq : '') + '</div><button type="button" class="text-xs text-primary font-semibold" onclick="CALS.filas[' + i + '].cambiar=true;calSubPintar();setTimeout(function(){var e=document.getElementById(\'cal-cb-' + i + '\');if(e)e.focus()},30)"' + (x.subiendo ? ' disabled' : '') + '>Cambiar</button>';
       else selHtml = calCbHtml(i);
       const est = f.resultado ? f.resultado : (f.saltar ? '<span class="text-on-surface-variant">Se salta</span>' : (f.sel ? '<span style="color:#15803d">✓ ' + (calActuales(c).length ? (x.modo === 'reemplazar' ? 'Reemplaza el actual' : 'Se agrega') : 'Primer calendario') + '</span>' : '<span style="color:' + (f.estado === 'duda' ? '#7a4a00' : '#b42318') + '">' + cfEsc(f.motivo) + '</span>'));
-      return '<div class="grid gap-3 items-center px-5 py-2 border-b border-outline-variant/20 text-sm" style="grid-template-columns:60px minmax(0,1.5fr) minmax(0,1.9fr) minmax(0,1.3fr) minmax(0,1fr);background:' + fondo + '">' +
-        thumb + '<div class="break-words">' + cfEsc(f.nombre) + (f.estado === 'ok' && f.motivo.indexOf('parecido') >= 0 ? '<div class="text-[11px] text-on-surface-variant">' + cfEsc(f.motivo) + '</div>' : '') + '</div><div class="min-w-0">' + selHtml + '</div><div class="min-w-0">' + calActualHtml(f, i) + '</div><div class="text-xs font-semibold">' + est + '</div></div>';
+      const chk = '<input type="checkbox" aria-label="Seleccionar ' + cfEsc(f.nombre) + '" ' + (f.marcado ? 'checked ' : '') + 'onchange="calMarcar(' + i + ',this.checked)" class="w-4 h-4"' + (x.subiendo ? ' disabled' : '') + '>';
+      const quitar = x.subiendo || f.subido ? '' : '<button type="button" onclick="calQuitarFilas([' + i + '])" title="Quitar del lote" aria-label="Quitar ' + cfEsc(f.nombre) + ' del lote" class="ml-1 p-0.5 rounded hover:bg-error-container align-middle"><span class="material-symbols-outlined text-[18px] text-on-surface-variant">close</span></button>';
+      return '<div class="grid gap-3 items-center px-5 py-2 border-b border-outline-variant/20 text-sm" style="grid-template-columns:20px 60px minmax(0,1.5fr) minmax(0,1.9fr) minmax(0,1.3fr) minmax(0,1fr);background:' + (f.marcado ? '#eef4ff' : fondo) + '">' +
+        chk + thumb + '<div class="break-words">' + cfEsc(f.nombre) + (f.estado === 'ok' && f.motivo.indexOf('parecido') >= 0 ? '<div class="text-[11px] text-on-surface-variant">' + cfEsc(f.motivo) + '</div>' : '') + '</div><div class="min-w-0">' + selHtml + '</div><div class="min-w-0">' + calActualHtml(f, i) + '</div><div class="text-xs font-semibold flex items-center justify-between gap-1"><span>' + est + '</span>' + quitar + '</div></div>';
     }).join('');
-    cuerpo = barra + '<div class="grid gap-3 px-5 py-2 text-xs font-semibold text-on-surface-variant bg-surface-container-low" style="grid-template-columns:60px minmax(0,1.5fr) minmax(0,1.9fr) minmax(0,1.3fr) minmax(0,1fr)"><div></div><div>Archivo nuevo</div><div>Cliente o sede</div><div>Calendario actual en la ficha</div><div>Qué pasa</div></div>' +
+    cuerpo = barra + '<div class="grid gap-3 px-5 py-2 text-xs font-semibold text-on-surface-variant bg-surface-container-low" style="grid-template-columns:20px 60px minmax(0,1.5fr) minmax(0,1.9fr) minmax(0,1.3fr) minmax(0,1fr)"><div></div><div></div><div>Archivo nuevo</div><div>Cliente o sede</div><div>Calendario actual en la ficha</div><div>Qué pasa</div></div>' +
       '<div style="max-height:min(55vh,520px);overflow:auto" onscroll="calCbCerrar()">' + filas + '</div>' +
       (x.saltadosExt.length ? '<div class="px-5 py-2 text-xs text-on-surface-variant">No se usan (no son imagen ni PDF): ' + cfEsc(x.saltadosExt.slice(0, 10).join(', ')) + (x.saltadosExt.length > 10 ? ' y ' + (x.saltadosExt.length - 10) + ' más' : '') + '</div>' : '');
     pie = '<div class="flex flex-wrap items-center gap-2 px-5 py-3 border-t border-outline-variant/30 bg-surface-container-low">' +
@@ -27955,6 +27992,13 @@ function calSubVer(i) {
   calVerPintar();
 }
 function calVerCerrar() { cfSimEl('modal-cal-ver').classList.add('hidden'); CALV = null; if (CALS && CALS.etapa === 2) calSubPintar(); }
+function calVerQuitar() {
+  if (!CALS || !CALV) return;
+  const i = CALV.i;
+  calQuitarFilas([i]);
+  if (!CALS || !CALS.filas.length) { calVerCerrar(); return; }
+  CALV.i = Math.min(i, CALS.filas.length - 1); CALV.act = 0; calVerPintar();
+}
 function calVerMover(d) {
   if (!CALS || !CALV) return;
   const n = CALS.filas.length; CALV.i = (CALV.i + d + n) % n; CALV.act = 0; calVerPintar();
@@ -27973,20 +28017,25 @@ async function calVerPintar() {
   const e = act[Math.min(v.act, act.length - 1)] || null;
   const esPdfV = e && /\.pdf$/i.test(e.nombre_original || e.path);
   const srcV = e ? v.urls[e.path] : null;
-  const tabs = act.length > 1 ? '<div class="flex flex-wrap gap-1.5 mb-2">' + act.map((a, k) => '<button type="button" onclick="CALV.act=' + k + ';calVerPintar()" class="rounded-full px-3 py-1 text-xs font-semibold border" style="border-color:#0f4c5c;background:' + (k === v.act ? '#0f4c5c' : '#fff') + ';color:' + (k === v.act ? '#fff' : '#0f4c5c') + '">' + cfEsc((a.nombre_original || 'Calendario').slice(0, 40)) + '</button>').join('') + '</div>' : '';
-  const accion = !cand ? 'Todavía no tiene cliente elegido.' : (!act.length ? 'La ficha no tiene calendario: este será el primero.' : (x.modo === 'reemplazar' ? 'Al subir, el actual queda guardado como «anterior» y el nuevo pasa a ser el vigente.' : 'Al subir, los dos quedan vigentes en la ficha.'));
+  const tabs = act.length > 1 ? '<div class="flex flex-wrap gap-1.5 mb-2">' + act.map((a, k) => '<button type="button" onclick="CALV.act=' + k + ';calVerPintar()" class="rounded-full px-3 py-1 text-xs font-semibold border" style="border-color:#0f4c5c;background:' + (k === v.act ? '#0f4c5c' : '#fff') + ';color:' + (k === v.act ? '#fff' : '#0f4c5c') + '">' + cfEsc(a.sede ? a.sede + ' · ' : '') + cfEsc((a.nombre_original || 'Calendario').slice(0, 36)) + '</button>').join('') + '</div>' : '';
+  const deOtras = cand && !cand.sede && act.some(a => a.sede_id);
+  const accion = !cand ? 'Elige arriba el cliente o la sede: el calendario actual se mostrará al momento.' : (!act.length ? 'La ficha no tiene calendario: este será el primero.' : (deOtras ? 'Estos son los calendarios de sus sedes. Si el nuevo es de una sede en particular, elígela arriba para que solo reemplace el de esa sede.' : (x.modo === 'reemplazar' ? 'Al subir, el actual queda guardado como «anterior» y el nuevo pasa a ser el vigente.' : 'Al subir, los dos quedan vigentes en la ficha.')));
   const col = (titulo, sub, body, color) => '<div class="flex-1 min-w-0 flex flex-col"><div class="flex items-baseline gap-2 mb-1.5"><span class="rounded-full px-2.5 py-0.5 text-[11px] font-bold" style="background:' + color[0] + ';color:' + color[1] + '">' + titulo + '</span><span class="text-xs text-on-surface-variant truncate">' + sub + '</span></div>' + body + '</div>';
   const alto = 'min(64vh,640px)';
   const izq = col('NUEVO', cfEsc(f.nombre), '<div class="rounded-xl border border-outline-variant/40 overflow-hidden" style="height:' + alto + '">' + calVisorHtml(srcN, esPdfN, f.nombre) + '</div>', ['#e3f1ea', '#155c38']);
   const der = col('ACTUAL EN LA FICHA', e ? cfEsc(e.nombre_original || 'Calendario') + (calAnioDe(e) ? ' · ' + calAnioDe(e) : '') : '—',
     tabs + (e ? '<div class="rounded-xl border border-outline-variant/40 overflow-hidden" style="height:' + alto + '">' + calVisorHtml(srcV, esPdfV, e.nombre_original || 'Calendario') + '</div>'
       : '<div class="rounded-xl border border-dashed border-outline-variant/60 flex flex-col items-center justify-center gap-2 text-sm text-on-surface-variant text-center px-6" style="height:' + alto + '"><span class="material-symbols-outlined text-[40px]">event_busy</span>' + (cand ? 'Esta ficha todavía no tiene un calendario.' : 'Elige primero el cliente o la sede para ver su calendario actual.') + '</div>'), ['#f3e8d5', '#7a4a00']);
+  const eligeBox = '<div class="flex flex-wrap items-center gap-3 px-5 py-2.5 border-b border-outline-variant/30 bg-surface-container-low">' +
+    '<span class="text-sm font-semibold">Este calendario va a:</span><div class="flex-1 min-w-[280px] max-w-[560px]">' + calCbHtml(v.i, 'cal-cbv-') + '</div>' +
+    '<span class="text-xs" style="color:' + (calFilaLista(f) ? '#15803d' : '#7a4a00') + '">' + (f.saltar ? 'No se subirá' : (f.sel ? '✓ Elegido' : cfEsc(f.motivo))) + '</span><span class="flex-1"></span>' +
+    '<button type="button" onclick="calVerQuitar()" class="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold border" style="border-color:#b42318;color:#b42318;background:#fff"><span class="material-symbols-outlined text-[16px]">delete</span>Quitar del lote</button></div>';
   cfSimEl('cal-ver-contenido').innerHTML =
-    '<div class="flex items-center gap-3 px-5 py-3" style="background:#0f4c5c;color:#fff"><span class="material-symbols-outlined text-[22px]">compare</span><span class="font-headline text-lg font-semibold truncate">' + cfEsc(cand ? cand.etq : 'Sin cliente elegido') + '</span>' +
+    '<div class="flex items-center gap-3 px-5 py-3" style="background:#0f4c5c;color:#fff"><span class="material-symbols-outlined text-[22px]">compare</span><span class="font-headline text-lg font-semibold truncate">' + cfEsc(f.nombre) + '</span>' +
     '<span class="text-xs opacity-80">Archivo ' + (v.i + 1) + ' de ' + x.filas.length + '</span><span class="flex-1"></span>' +
     '<button type="button" onclick="calVerMover(-1)" aria-label="Archivo anterior" class="p-1 rounded-lg hover:bg-white/10"><span class="material-symbols-outlined text-[22px]">chevron_left</span></button>' +
     '<button type="button" onclick="calVerMover(1)" aria-label="Archivo siguiente" class="p-1 rounded-lg hover:bg-white/10"><span class="material-symbols-outlined text-[22px]">chevron_right</span></button>' +
-    '<button type="button" onclick="calVerCerrar()" aria-label="Cerrar" class="p-1 rounded-lg hover:bg-white/10"><span class="material-symbols-outlined text-[22px]">close</span></button></div>' +
+    '<button type="button" onclick="calVerCerrar()" aria-label="Cerrar" class="p-1 rounded-lg hover:bg-white/10"><span class="material-symbols-outlined text-[22px]">close</span></button></div>' + eligeBox +
     '<div class="p-4 flex flex-col lg:flex-row gap-4">' + izq + der + '</div>' +
     '<div class="flex items-center gap-2 px-5 py-3 border-t border-outline-variant/30 bg-surface-container-low text-sm"><span class="material-symbols-outlined text-[18px] text-on-surface-variant">info</span><span class="flex-1 text-on-surface-variant">' + accion + '</span>' +
     '<button type="button" onclick="calVerCerrar()" class="px-4 py-2 rounded-xl text-white text-sm font-label font-semibold" style="background:#0f4c5c">Volver a la lista</button></div>';
